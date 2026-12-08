@@ -1,0 +1,52 @@
+[
+    {
+        "all_claims_supported":  false,
+        "rationale":  "培训参与和效果是发言者介绍本村的情况，摘录未支持将其概括为会议共同结论。",
+        "id":  "gold-pilot-069"
+    },
+    {
+        "all_claims_supported":  true,
+        "rationale":  "论坛主办方、主题及江老师关于世界创造者和生物多样性的观点均有摘录依据，且明确限定未见整体结论。",
+        "id":  "gold-pilot-034"
+    },
+    {
+        "all_claims_supported":  false,
+        "rationale":  "高速发展阶段在原文中明确是发言者个人感受，回答将其归为会议共同判断，缺乏共识证据。",
+        "id":  "gold-pilot-070"
+    },
+    {
+        "all_claims_supported":  false,
+        "rationale":  "最核心思维方式为辩证思维是发言者明确标注的个人观点，回答将其归为会议结论；死记硬背和刷题亦对含混转写作了未经充分支持的强化。",
+        "id":  "gold-pilot-062"
+    },
+    {
+        "all_claims_supported":  true,
+        "rationale":  "嘉宾身份和麻将AI段位表现均直接见于摘录，回答也准确说明未提供整体结论。",
+        "id":  "gold-pilot-064"
+    },
+    {
+        "all_claims_supported":  true,
+        "rationale":  "越早规划、保持主线目标及临考因人调整均有明确表述并获主持人呼应，职业倒推方法也准确归属于刘柏旭的个人分享。",
+        "id":  "gold-pilot-044"
+    },
+    {
+        "all_claims_supported":  true,
+        "rationale":  "摘录仅有小米刘岩的商务负责人等自我介绍及2014年开始相关工作的说法，没有具体行业考察讨论，回答保持了概括范围。",
+        "id":  "gold-pilot-055"
+    },
+    {
+        "all_claims_supported":  false,
+        "rationale":  "思维方式更重要及艺术院校迎来新时代均明确是发言者个人看法，未见会议形成共识的证据。",
+        "id":  "gold-pilot-039"
+    },
+    {
+        "all_claims_supported":  true,
+        "rationale":  "回答所述信奉平等却接受不平等、观念落差及认识自己的哲学实践，均是摘录中实际展开的论述，可能性表述也得到保留。",
+        "id":  "gold-pilot-060"
+    },
+    {
+        "all_claims_supported":  false,
+        "rationale":  "范式性改变在摘录中只是主持人的提问，巨大变革也仅为有人认为；回答将两者确认为会议结论，证据不足。",
+        "id":  "gold-pilot-068"
+    }
+]

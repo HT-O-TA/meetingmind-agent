@@ -2,7 +2,7 @@ import os
 import json
 from typing import Optional, List, Tuple, Dict, Any
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import and_, select, func, delete, or_
+from sqlalchemy import select, func, delete, or_
 from fastapi import UploadFile
 from werkzeug.utils import secure_filename
 from app.models.document import Document
@@ -57,6 +57,16 @@ class DocumentService:
             raise AppException("无权访问该文档", 403)
         return doc
 
+    @staticmethod
+    def filter_readable(query, user: User):
+        query = query.where(Document.deleted_at.is_(None))
+        if is_admin_user(user):
+            return query
+        access_rules = [Document.is_public.is_(True), Document.uploader_id == user.id]
+        if user.department:
+            access_rules.append(Document.department == user.department)
+        return query.where(or_(*access_rules))
+
     async def list_documents(
         self,
         page: int = 1,
@@ -66,6 +76,7 @@ class DocumentService:
         file_type: Optional[str] = None,
         status: Optional[str] = None,
         current_user: Optional[User] = None,
+        keyword: str | None = None,
     ) -> Tuple[List[Document], int, int]:
         """
         获取文档列表
@@ -75,17 +86,7 @@ class DocumentService:
         """
         if current_user is None:
             raise AppException("需要登录后访问文档", 401)
-        query = select(Document).where(Document.deleted_at.is_(None))
-        if not is_admin_user(current_user):
-            access_rules = [
-                Document.is_public.is_(True),
-                Document.uploader_id == current_user.id,
-            ]
-            if current_user.department:
-                access_rules.append(
-                    and_(Document.department.is_not(None), Document.department == current_user.department)
-                )
-            query = query.where(or_(*access_rules))
+        query = self.filter_readable(select(Document), current_user)
         if meeting_id:
             query = query.where(Document.meeting_id == meeting_id)
         if department:
@@ -94,9 +95,11 @@ class DocumentService:
             query = query.where(Document.file_type == file_type)
         if status:
             query = query.where(Document.status == status)
+        if keyword and keyword.strip():
+            query = query.where(Document.original_filename.icontains(keyword.strip(), autoescape=True))
 
         total = (await self.db.execute(select(func.count()).select_from(query.subquery()))).scalar()
-        query = query.order_by(Document.created_at.desc()).offset((page - 1) * page_size).limit(page_size)
+        query = query.order_by(Document.created_at.desc(), Document.id.desc()).offset((page - 1) * page_size).limit(page_size)
         docs = (await self.db.execute(query)).scalars().all()
         return docs, total, math.ceil(total / page_size) if total else 0
 
@@ -232,6 +235,8 @@ class DocumentService:
         meeting_id: Optional[int] = None,
         department: Optional[str] = None,
         source_metadata: Optional[Dict[str, Any]] = None,
+        *,
+        commit: bool = True,
     ) -> bool:
         """
         为文档内容创建向量块
@@ -290,10 +295,15 @@ class DocumentService:
 
             if vector_chunks:
                 self.db.add_all(vector_chunks)
-                await self.db.commit()
+                if commit:
+                    await self.db.commit()
+                else:
+                    await self.db.flush()
             return bool(vector_chunks)
 
         except Exception as e:
+            if not commit:
+                raise
             await self.db.rollback()
             import logging
             logging.error(f"Failed to create vector chunks for document {document_id}: {e}")
@@ -381,6 +391,7 @@ class DocumentService:
         task_id: str,
         evidence_version: int,
         audio_sha256: str,
+        commit: bool = True,
     ) -> Document:
         """只在 ASR 完成且存在安全文本时创建/重建可检索证据。"""
         if not content.strip():
@@ -409,8 +420,10 @@ class DocumentService:
                 status="parsed",
             )
             self.db.add(document)
-            await self.db.commit()
-            await self.db.refresh(document)
+            await self.db.flush()
+            if commit:
+                await self.db.commit()
+                await self.db.refresh(document)
         else:
             document.uploader_id = uploader_id
             document.department = department
@@ -418,11 +431,14 @@ class DocumentService:
             document.file_size = len(content.encode("utf-8"))
             document.content = content
             document.status = "parsed"
-            await self.db.commit()
-            await self.db.refresh(document)
-            await self._delete_vector_chunks(document.id)
+            if commit:
+                await self.db.commit()
+                await self.db.refresh(document)
+                await self._delete_vector_chunks(document.id)
+            else:
+                await self.db.execute(delete(VectorChunk).where(VectorChunk.document_id == document.id))
 
-        await self._create_vector_chunks(
+        indexed = await self._create_vector_chunks(
             document.id,
             content,
             meeting_id=meeting_id,
@@ -433,7 +449,10 @@ class DocumentService:
                 "evidence_version": evidence_version,
                 "audio_sha256": audio_sha256,
             },
+            commit=commit,
         )
+        if not commit and not indexed:
+            raise ValueError("No ASR evidence vector chunks created")
         return document
 
     async def invalidate_asr_evidence_document(
@@ -513,6 +532,7 @@ class DocumentService:
         meeting_id: Optional[int] = None,
         department: Optional[str] = None,
         is_public: Optional[bool] = None,
+        clear_meeting: bool = False,
     ) -> Document:
         """
         更新文档的元数据（会议ID、部门），并同步更新向量块
@@ -525,7 +545,7 @@ class DocumentService:
         doc = await self.get_by_id(doc_id)
         
         # 更新文档元数据
-        if meeting_id is not None:
+        if meeting_id is not None or clear_meeting:
             doc.meeting_id = meeting_id
         if department is not None:
             doc.department = department

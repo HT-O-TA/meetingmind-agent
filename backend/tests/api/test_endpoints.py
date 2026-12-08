@@ -174,7 +174,7 @@ def test_meeting_crud_and_speech_routes(authenticated_client, monkeypatch):
         def __init__(self, db):
             pass
 
-        async def list_meetings(self, page, page_size, status, keyword, department, meeting_type, current_user):
+        async def list_meetings(self, page, page_size, status, keyword, department, meeting_type, current_user, editable_only=False):
             return [make_meeting()], 1, 1
 
         async def create(self, data, organizer_id):
@@ -231,7 +231,7 @@ def test_document_routes_cover_upload_metadata_and_delete(admin_client, monkeypa
         def __init__(self, db):
             pass
 
-        async def list_documents(self, page, page_size, meeting_id, department, file_type, status, current_user):
+        async def list_documents(self, page, page_size, meeting_id, department, file_type, status, current_user, keyword=None):
             return [make_document()], 1, 1
 
         async def upload(self, file, meeting_id, department, uploader_id):
@@ -243,12 +243,14 @@ def test_document_routes_cover_upload_metadata_and_delete(admin_client, monkeypa
             )
 
         async def get_for_user(self, doc_id, current_user, write=False):
-            return make_document(id=doc_id)
+            return make_document(id=doc_id, content="original text")
 
         async def update_content(self, doc_id, content):
-            return make_document(id=doc_id, status="parsed")
+            return make_document(id=doc_id, status="parsed", content=content)
 
-        async def update_document_metadata(self, doc_id, meeting_id, department, is_public=None):
+        async def update_document_metadata(self, doc_id, meeting_id, department, is_public=None, clear_meeting=False):
+            if meeting_id is None:
+                assert clear_meeting
             return make_document(
                 id=doc_id, meeting_id=meeting_id, department=department, is_public=is_public
             )
@@ -267,7 +269,9 @@ def test_document_routes_cover_upload_metadata_and_delete(admin_client, monkeypa
 
     monkeypatch.setattr(documents_endpoint, "MeetingService", FakeMeetingService)
 
-    assert admin_client.get("/api/v1/documents").json()["total"] == 1
+    listed = admin_client.get("/api/v1/documents").json()
+    assert listed["total"] == 1
+    assert "content" not in listed["data"][0]
     uploaded = admin_client.post(
         "/api/v1/documents/upload",
         data={"meeting_id": "10", "department": "QA"},
@@ -275,13 +279,86 @@ def test_document_routes_cover_upload_metadata_and_delete(admin_client, monkeypa
     ).json()
     assert uploaded["code"] == 201
     assert uploaded["data"]["original_filename"] == "notes.txt"
-    assert admin_client.get("/api/v1/documents/30").json()["data"]["id"] == 30
-    assert admin_client.put("/api/v1/documents/30/content", json={"content": "parsed"}).json()["data"]["status"] == "parsed"
+    detail = admin_client.get("/api/v1/documents/30").json()["data"]
+    assert detail["id"] == 30
+    assert detail["content"] == "original text"
+    updated = admin_client.put("/api/v1/documents/30/content", json={"content": "edited text"}).json()["data"]
+    assert updated["status"] == "parsed"
+    assert updated["content"] == "edited text"
     assert admin_client.put(
         "/api/v1/documents/30",
         json={"meeting_id": 11, "department": "Ops", "is_public": False},
     ).json()["data"]["is_public"] is False
+    assert admin_client.put(
+        "/api/v1/documents/30", json={"meeting_id": None}
+    ).json()["data"]["meeting_id"] is None
     assert admin_client.delete("/api/v1/documents/30").json()["message"] == "删除成功"
+
+
+def test_bad_case_detail_returns_saved_improvements_to_admin_only(authenticated_client, monkeypatch):
+    from app.api.v1.endpoints import feedback as feedback_endpoint
+    from app.models.feedback import BadCaseCategory, ResolutionStatus
+
+    now = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    record = SimpleNamespace(
+        improvement_id="imp_example", action_type="rule_update", description="Add validation",
+        verification_result=None, implemented_at=now, verified_at=None,
+    )
+    case = SimpleNamespace(
+        id=1, bad_case_id="bc_example", category=BadCaseCategory.LOGIC_ERROR,
+        input_text="Input", actual_output="Output", expected_output=None, analysis=None,
+        improvement_plan=None, resolution_status=ResolutionStatus.IMPROVED,
+        priority="medium", timestamp=now, updated_at=now,
+    )
+
+    class FakeFeedbackService:
+        async def get_bad_case(self, bad_case_id):
+            return case
+
+        async def get_improvements(self, bad_case_id):
+            assert bad_case_id == case.id
+            return [record]
+
+        async def get_case_source_feedback(self, bad_case_id):
+            assert bad_case_id == case.id
+            return SimpleNamespace(feedback_id="fb_example", context={"answer_id": "answer-example"})
+
+        async def update_bad_case(self, bad_case_id, **updates):
+            assert bad_case_id == case.bad_case_id
+            case.expected_output = updates["expected_output"]
+            return case
+
+        async def verify_improvement(self, improvement_id, result):
+            assert improvement_id == record.improvement_id
+            record.verification_result = result
+            record.verified_at = now
+            return record
+
+    async def fake_feedback_service(db):
+        return FakeFeedbackService()
+
+    monkeypatch.setattr(feedback_endpoint, "get_feedback_service", fake_feedback_service)
+    url = "/api/v1/bad-cases/bc_example"
+    assert authenticated_client.get(url).status_code == 403
+
+    async def fake_admin_user():
+        return make_user(role="admin")
+
+    app.dependency_overrides[get_current_user] = fake_admin_user
+    detail = authenticated_client.get(url).json()
+    assert detail["source_feedback"] == {
+        "feedback_id": "fb_example", "answer_id": "answer-example", "run_id": None,
+    }
+    improvements = detail["improvements"]
+    assert improvements[0]["improvement_id"] == "imp_example"
+    assert improvements[0]["verification_result"] == "pending"
+    verified = authenticated_client.post("/api/v1/improvements/imp_example/verify", params={"result": "passed"})
+    assert verified.json()["verification_result"] == "passed"
+    assert authenticated_client.get(url).json()["improvements"][0]["verification_result"] == "passed"
+    assert authenticated_client.put(url, json={"expected_output": "正确答案"}).status_code == 200
+    assert authenticated_client.get(url).json()["expected_output"] == "正确答案"
+    assert authenticated_client.put(url, json={"expected_output": None}).status_code == 200
+    assert authenticated_client.get(url).json()["expected_output"] is None
 
 
 def test_todo_routes_cover_crud_bulk_and_stats(authenticated_client, monkeypatch):
@@ -293,6 +370,9 @@ def test_todo_routes_cover_crud_bulk_and_stats(authenticated_client, monkeypatch
 
         async def list_todos(self, page, page_size, meeting_id, status, assignee_name, priority, current_user):
             return [make_todo()], 1, 1
+
+        async def writable_ids(self, rows, current_user):
+            return {row.id for row in rows}
 
         async def create(self, data, assignee_id=None):
             return make_todo(title=data.title)

@@ -22,7 +22,7 @@ flowchart LR
 python scripts/demo_five_minute.py --base-url http://127.0.0.1:8000
 ```
 
-- [后端核心回归入口](backend/scripts/run_core_tests.sh)记录在后文「演示与测试」，README 记录 243 项通过。
+- 最新本机回归通过 358 项后端测试与 9 项前端测试，前端生产构建通过。各版本记录见[项目解析](docs/meetingmind项目解析.md)。
 
 | 核心结果 | 证据 |
 |---|---|
@@ -36,6 +36,7 @@ python scripts/demo_five_minute.py --base-url http://127.0.0.1:8000
 - **受控工具执行**：参数 Schema、工具策略、人工确认、幂等和 PostgreSQL 审计；保留 Jira Cloud 接入。
 - **异步处理**：RabbitMQ 投递确认、手动 ACK、延迟重试与死信队列。
 - **可选音频输入**：独立 FunASR Worker 处理 WAV 转写，转写修订后进入检索链路。
+- **网页管理与成果导出**：管理员可查询和维护账号。会议详情支持下载成果 Markdown 和可见待办 CSV。
 - **实验扩展**：独立的待办抽取 LoRA/QLoRA 实验，不作为 Web 主链默认依赖。
 
 ## 处理流程
@@ -99,7 +100,7 @@ npm run dev
 
 健康检查：`GET http://127.0.0.1:8000/health`。可选 ASR 和微调环境分别使用 `requirements-asr.txt`、`requirements-finetuning.txt`；长期记忆的 `MEMORY_INDEX_WORKER_ENABLED` 保持关闭。
 
-完整环境配置见 [API 与运行](docs/API与运行.md)。
+完整环境配置和 Docker 更新流程见 [API 与运行](docs/API与运行.md)。
 
 ## 演示与测试
 
@@ -108,7 +109,7 @@ npm run dev
 ```bash
 python scripts/demo_five_minute.py --base-url http://127.0.0.1:8000
 
-# 后端核心回归（243 项，无需外部服务）
+# 后端核心回归（无需外部服务）
 cd backend
 bash scripts/run_core_tests.sh -q
 ```
@@ -135,8 +136,8 @@ npm run build
 | 约束 / 待办抽取 F1（非空 gold） | 冻结 100 条 / 28 场会议 | 0.158 / 0.139（qwen3.7-max） | **0.737 / 0.498**（Opus 5.5 + prompt v2，二者同时变更） | `meetingmind_real_v1_opus55_v2_100_scored.json`（含空 gold 的混合口径：0.467→0.833） |
 | QA 引用 Precision | 同上 | 0.975 | 1.000 | 同上 |
 | 历史 Judge 忠实度（答案级，全部论断都有片段依据） | 同上 40 条 QA，两个评判模型盲评 | 0.65 / 0.85（qwen3.7-max） | **34/40 与 37/40**（Opus 5.5，分别为两位评审的判定）；两评判一致判为不忠实的 1/40；注入无关句的探针 40/40 被识别 | `faithfulness_qa40_judge_{opus55,sonnet5}.json` |
-| 会议内检索（已知 meeting_id，300 字块，k=5） | 40 条 QA | 发言级 Recall@5 0.073 / MRR 0.40 | 证据召回 0.293（上限 0.619）/ MRR 0.856 | `meetingmind_real_v1_chunk_retrieval.json` |
-| 全库检索（不给 meeting_id，34 场会议 1626 块同池） | 40 条 QA 中 20 条针对具体议题的问题 | 会议内检索证据召回 0.461 | 找对会议 19/20（加重排 20/20），证据召回 0.333（加重排 0.379）；另 20 条"这场会议讲了什么"在全库下无法定位会议，单列 | `meetingmind_real_v1_corpus_retrieval.json` |
+| 会议内检索（已知 meeting_id，300 字块，k=5） | 40 条 QA | Hybrid 发言级证据召回 0.073 / MRR 0.399 | Hybrid 块级排序的发言证据召回 0.293（上限 0.619）/ 块级 MRR 0.856 | `meetingmind_real_v1_chunk_retrieval.json` |
+| 全库检索（不给 meeting_id，34 场会议 1,626 块同池） | 40 条 QA，议题与总结各 20 条 | 议题组会议内检索证据召回 0.461 | 议题组 Top-5 含目标会议 19/20（加重排 20/20），证据召回 0.333（加重排 0.379）；总结组 Top-5 含目标会议 2/20（加重排 4/20） | `meetingmind_real_v1_corpus_retrieval.json` |
 
 同一组 40 条历史 Opus QA 中，30 条可见片段缺少部分参考 ID，其中 17 条被单名审核者判为有无依据断言。参考 ID 齐全的 10 条中也有 3 条未通过。会议内 Top-5 的 29.32% 来自独立的分块排序实验。逐题对齐可定位证据缺口，根因仍需控制上下文后验证。 [逐题对照及连续分数汇总](backend/evaluation/reports/qa-evidence-and-score-diagnostics.json)
 
@@ -162,7 +163,7 @@ KV cache 只有 12,800 token（约 6 路 2k 请求），并发 16→32 时吞吐
 
 **代价与取舍**
 - 换 Opus 后，抽取 p95 从 3.9s 升到 7.8s，token 用量约为原来的 23 倍。规划 p95 首轮测得 70.6s，同配置复跑为 17.7s（`tool_eval_heldout_v1_opus55_rerun2.json`，写确认仍为 16/16）。两轮各跑同一组 40 条工具规划任务，延迟差异的原因尚未隔离。
-- 把规划换成 Sonnet 5 后（40 条，并发 4），p95 16s，与 Opus 复跑的 17.7s 基本持平，写操作确认召回却掉到 0.375（16 条写请求中 10 条没发起写操作：3 条建单给出空计划，7 条改单只调了查询），**所以没有采用**，见优化记录。
+- 把规划换成 Sonnet 5 后（40 条，并发 4），p95 约 16s，写操作确认召回为 6/16（0.375）。其余 10 条分别为 3 条建单空计划和 7 条改单只调查询，因此没有采用。 [Sonnet 留出报告](backend/evaluation/reports/tool_eval_heldout_v1_sonnet5.json)
 - 本地 1.7B 复杂度分类器的准确率不比规则高，p95 却有 1.35s，所以默认关闭。
 - 长会话上下文组装（`scripts/run_memory_budget_control.py`，12 段由真实会议改写的会话）：v1 的条目上限按新近度丢掉早期关键事实，包装开销中位数约 202 Token，组装后反而比全量拼接多 12.6%。改为按和当前问题的词面重合竞争席位、并精简重复标签后，Token 中位数 726→584（比全量拼接少 9.5%），关键事实保留 34/41→36/41；剩下 5 条仍被条目上限卡掉（`memory_budget_longsession_v{1,2}.json`）。
 - 受控检索策略优化（`scripts/optimize_retrieval.py`）在 40 条真实 QA 上按会议切分：开发集选出纯 Dense 权重（nDCG@5 0.643→0.675），验证集却降到 0.588、11 条中 7 条退化，**门禁拒绝**，在线仍用 0.3/0.7（`policy_optimization_real_v1.json`）。
@@ -184,4 +185,3 @@ KV cache 只有 12,800 token（约 6 路 2k 请求），并发 16→32 时吞吐
 已完成本地工程演示，尚未完成真实 Jira 项目写入、多节点容量或生产高可用验收；全库检索为离线复现同一融合策略，未走服务 API。节点 Trace 为有界进程内记录；ASR 仍需多人会议标注集评测。
 
 查看 [文档索引](docs/README.md)、[MeetingMind 项目解析](docs/meetingmind项目解析.md) 或 [本机验收报告](backend/evaluation/reports/local-acceptance)。
-

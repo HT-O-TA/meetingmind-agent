@@ -53,7 +53,7 @@ class TestRouterPolicy(unittest.TestCase):
         }
         self.assertEqual(names, {
             "users", "meetings", "documents", "todos", "rag", "agents",
-            "feedback", "tasks",
+            "feedback", "tasks", "tool_audits",
         })
         self.assertTrue(names.isdisjoint(self.policy.REMOVED_ROUTERS))
 

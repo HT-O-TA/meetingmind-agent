@@ -1,15 +1,21 @@
 import request from './request'
 
-export async function submitFeedback(inputText, outputText, rating = null, comment = null, feedbackType = 'user_comment') {
+export function promoteFeedback(feedbackId, data) {
+  return request.post(`/feedback/${encodeURIComponent(feedbackId)}/bad-case`, data)
+}
+
+export async function submitFeedback(inputText, outputText, rating = null, comment = null, feedbackType = 'user_comment', { answerId, runId } = {}) {
   return request({
-    url: '/api/v1/feedback',
+    url: '/feedback',
     method: 'post',
-    params: {
+    data: {
       input_text: inputText,
       output_text: outputText,
       rating,
       comment,
-      feedback_type: feedbackType
+      feedback_type: feedbackType,
+      answer_id: answerId,
+      run_id: runId,
     }
   })
 }
@@ -20,14 +26,14 @@ export async function getFeedbacks(feedbackType = null, limit = 20, offset = 0) 
   if (limit) params.append('limit', limit)
   if (offset) params.append('offset', offset)
   return request({
-    url: `/api/v1/feedback?${params.toString()}`,
+    url: `/feedback?${params.toString()}`,
     method: 'get'
   })
 }
 
 export async function addBadCase(inputText, actualOutput, category, expectedOutput = null, priority = 'medium') {
   return request({
-    url: '/api/v1/bad-cases',
+    url: '/bad-cases',
     method: 'post',
     params: {
       input_text: inputText,
@@ -47,53 +53,53 @@ export async function getBadCases(category = null, status = null, priority = nul
   if (limit) params.append('limit', limit)
   if (offset) params.append('offset', offset)
   return request({
-    url: `/api/v1/bad-cases?${params.toString()}`,
+    url: `/bad-cases?${params.toString()}`,
     method: 'get'
   })
 }
 
 export async function getBadCase(badCaseId) {
   return request({
-    url: `/api/v1/bad-cases/${badCaseId}`,
+    url: `/bad-cases/${badCaseId}`,
     method: 'get'
   })
 }
 
 export async function updateBadCase(badCaseId, updateData) {
   const params = new URLSearchParams()
-  if (updateData.expectedOutput !== undefined) params.append('expected_output', updateData.expectedOutput)
   if (updateData.analysis !== undefined) params.append('analysis', updateData.analysis)
   if (updateData.improvementPlan !== undefined) params.append('improvement_plan', updateData.improvementPlan)
   if (updateData.resolutionStatus !== undefined) params.append('resolution_status', updateData.resolutionStatus)
   if (updateData.priority !== undefined) params.append('priority', updateData.priority)
   return request({
-    url: `/api/v1/bad-cases/${badCaseId}?${params.toString()}`,
-    method: 'put'
+    url: `/bad-cases/${badCaseId}?${params.toString()}`,
+    method: 'put',
+    data: updateData.expectedOutput === undefined ? undefined : { expected_output: updateData.expectedOutput },
   })
 }
 
 export async function analyzeBadCase(badCaseId) {
   return request({
-    url: `/api/v1/bad-cases/${badCaseId}/analyze`,
+    url: `/bad-cases/${badCaseId}/analyze`,
     method: 'post'
   })
 }
 
 export async function addImprovement(badCaseId, actionType, description, details = null) {
   return request({
-    url: `/api/v1/bad-cases/${badCaseId}/improvements`,
+    url: `/bad-cases/${badCaseId}/improvements`,
     method: 'post',
     params: {
       action_type: actionType,
-      description,
-      details
-    }
+      description
+    },
+    data: details
   })
 }
 
 export async function verifyImprovement(improvementId, result) {
   return request({
-    url: `/api/v1/improvements/${improvementId}/verify`,
+    url: `/improvements/${improvementId}/verify`,
     method: 'post',
     params: {
       result
@@ -103,7 +109,7 @@ export async function verifyImprovement(improvementId, result) {
 
 export async function analyzeBadCasePatterns(limit = 10) {
   return request({
-    url: `/api/v1/bad-cases/analysis/patterns?limit=${limit}`,
+    url: `/bad-cases/analysis/patterns?limit=${limit}`,
     method: 'get'
   })
 }

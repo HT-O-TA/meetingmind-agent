@@ -1,51 +1,50 @@
 import request from './request'
 
-export async function listTasks(taskType = '', status = '', limit = 100) {
-  const params = new URLSearchParams()
-  if (taskType) params.append('task_type', taskType)
-  if (status) params.append('status', status)
-  if (limit) params.append('limit', limit)
-  return request({
-    url: `/api/v1/tasks/?${params.toString()}`,
-    method: 'get'
+const taskPath = (taskId) => `/tasks/${encodeURIComponent(taskId)}`
+
+export function getTaskDocumentId(task) {
+  return task.document_id ?? task.result?.document_id ?? task.result?.evidence_document_id
+}
+
+export function listTasks(taskType = '', status = '', limit = 100, offset = 0) {
+  return request.get('/tasks/', {
+    params: { task_type: taskType || undefined, status: status || undefined, limit, offset },
   })
 }
 
-export async function getTaskStatus(taskId) {
-  return request({
-    url: `/api/v1/tasks/${taskId}`,
-    method: 'get'
-  })
+export function listDocumentTasks(documentId, limit, offset = 0) {
+  return request.get('/tasks/', { params: { document_id: documentId, limit, offset } })
 }
 
-export async function cancelTask(taskId) {
-  return request({
-    url: `/api/v1/tasks/${taskId}`,
-    method: 'delete'
-  })
+export function getTaskStatus(taskId) {
+  return request.get(taskPath(taskId))
 }
 
-export async function deleteTask(taskId) {
-  return request({
-    url: `/api/v1/tasks/${taskId}/purge`,
-    method: 'delete'
-  })
+export function cancelTask(taskId) {
+  return request.delete(taskPath(taskId))
 }
 
-export async function createDocumentTask(documentId, metadata = null) {
-  return request({
-    url: '/api/v1/tasks/documents',
-    method: 'post',
-    data: {
-      document_id: documentId,
-      metadata
-    }
-  })
+export function deleteTask(taskId) {
+  return request.delete(`${taskPath(taskId)}/purge`)
 }
 
-export async function waitTaskComplete(taskId, timeout = 300) {
-  return request({
-    url: `/api/v1/tasks/${taskId}/wait?timeout=${timeout}`,
-    method: 'get'
-  })
+export function retryPublishTask(taskId) {
+  return request.post(`${taskPath(taskId)}/retry-publish`)
+}
+
+export function createDocumentTask(documentId, metadata = null, reprocess = false) {
+  return request.post('/tasks/documents', { document_id: documentId, metadata, reprocess })
+}
+
+export function createAudioTask(formData, idempotencyKey) {
+  const headers = idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined
+  return request.post('/tasks/audio', formData, { headers })
+}
+
+export function getAudioAvailability() {
+  return request.get('/tasks/audio/availability')
+}
+
+export function waitTaskComplete(taskId, timeout = 300) {
+  return request.get(`${taskPath(taskId)}/wait`, { params: { timeout } })
 }

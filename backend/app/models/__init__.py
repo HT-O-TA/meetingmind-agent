@@ -7,8 +7,11 @@ from app.models.feedback import Feedback, BadCase, ImprovementRecord, FeedbackTy
 from app.models.risk_rule import RiskRule
 from app.models.tool_execution import ToolExecutionAudit
 from app.models.memory import MemoryRecordModel, MemoryIndexEventModel
+from app.models.revoked_session import RevokedSession
+from app.models.user_admin_audit import UserAdminAudit
 
 __all__ = ["User", "Meeting", "SpeechRecord", "Document", "TodoItem", "VectorChunk", 
            "Feedback", "BadCase", "ImprovementRecord",
            "FeedbackType", "BadCaseCategory", "ResolutionStatus",
-           "RiskRule", "ToolExecutionAudit", "MemoryRecordModel", "MemoryIndexEventModel"]
+           "RiskRule", "ToolExecutionAudit", "MemoryRecordModel", "MemoryIndexEventModel", "RevokedSession",
+           "UserAdminAudit"]

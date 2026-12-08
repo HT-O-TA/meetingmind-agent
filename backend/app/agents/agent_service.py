@@ -7,6 +7,7 @@ from app.agents.graph import create_agent_graph
 from app.agents.checkpoint import get_default_checkpoint_saver
 from app.agents.nodes import AgentNodes
 from app.agents.memory import MemoryManager, SessionMemoryStore
+from app.agents.shared_history import SharedConversationHistory
 from app.agents.tools import ToolManager
 from app.agents.session_context import SessionContext
 from app.agents.trace_integration import get_trace_store
@@ -35,6 +36,7 @@ class AgentService:
         memory_store: Optional[SessionMemoryStore] = None,
         checkpointer: Optional[Any] = None,
         memory_repository: Optional[MemoryRepository] = None,
+        shared_session_history: bool = False,
     ):
         self.llm_service = llm_service
         self.vector_search_service = vector_search_service
@@ -64,6 +66,7 @@ class AgentService:
         )
         # 长期事实仓库显式注入；默认保持进程内适配器，普通回答不会自动落长期事实。
         self.memory_repository = memory_repository
+        self.shared_session_history = shared_session_history
         self.resume_access_scope: Optional[Dict[str, Any]] = None
 
     def _get_session_memory(self, memory_key: str) -> MemoryManager:
@@ -230,11 +233,17 @@ class AgentService:
                 "session_id": context.session_id,
             })
 
-            raw_context = memory.get_context_items_for_query(
-                question,
-                n_recent=3,
-                namespace=task_namespace,
+            history = (
+                SharedConversationHistory(context, document_ids, self.vector_search_service)
+                if self.shared_session_history else None
             )
+            history_evidence = {}
+            if history is not None:
+                raw_context, history_evidence = await history.read()
+            else:
+                raw_context = memory.get_context_items_for_query(
+                    question, n_recent=3, namespace=task_namespace,
+                )
 
             initial_state: AgentState = {
                 "question": question,
@@ -293,18 +302,24 @@ class AgentService:
                 "error": None,
                 "cot_thoughts": [],
                 "agents_involved": [],
-                "event_callback": event_callback,
+                "event_callback": None,
                 "human_confirmations": [],
                 "enable_human_in_the_loop": self.enable_human_in_the_loop,
                 "access_scope": context.access_scope,
+                "profile_meeting_ids": list(getattr(context, "profile_meeting_ids", []) or []),
             }
 
             await emit_event("phase", {"phase": "execute", "message": "开始执行Agent..."})
 
             # 使用 SessionContext 生成 config
             invoke_config = context.get_config(run_id=agent_run_id)
-            with activate_token_budget_ledger(budget_ledger):
-                final_state = await self.app.ainvoke(initial_state, config=invoke_config)
+            from app.agents.state import set_event_callback, reset_event_callback
+            cb_token = set_event_callback(event_callback)
+            try:
+                with activate_token_budget_ledger(budget_ledger):
+                    final_state = await self.app.ainvoke(initial_state, config=invoke_config)
+            finally:
+                reset_event_callback(cb_token)
 
             # 安全处理 final_state
             safe_final_state = {}
@@ -326,11 +341,12 @@ class AgentService:
                 envelope.setdefault("budget", {})["token_ledger"] = budget_snapshot
 
             memory.set_active_namespace(task_namespace)
-            memory.add_exchange(
-                question,
-                final_state.get("answer") or "",
-                namespace=task_namespace,
-            )
+            if history is not None:
+                await history.append(question, final_state, history_evidence)
+            else:
+                memory.add_exchange(
+                    question, final_state.get("answer") or "", namespace=task_namespace,
+                )
 
             await emit_event("complete", {
                 "phase": "完成",

@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { userApi } from '@/api/users'
 import { ElMessage } from 'element-plus'
+import { clearAgentConversation } from './agentConversation'
 
 export const useUserStore = defineStore('user', () => {
   const token = ref(localStorage.getItem('token') || '')
@@ -32,12 +33,18 @@ export const useUserStore = defineStore('user', () => {
   }
 
   function logout() {
+    clearAgentConversation()
     token.value = ''
     userInfo.value = null
     isTokenValidated.value = false
     localStorage.removeItem('token')
     localStorage.removeItem('userInfo')
     localStorage.removeItem('isTokenValidated')
+  }
+
+  async function logoutCurrentSession() {
+    await userApi.logout()
+    logout()
   }
 
   async function fetchMe() {
@@ -72,5 +79,5 @@ export const useUserStore = defineStore('user', () => {
     }
   }
 
-  return { token, userInfo, isLoggedIn, isTokenValidated, login, register, logout, fetchMe, validateToken }
+  return { token, userInfo, isLoggedIn, isTokenValidated, login, register, logout, logoutCurrentSession, fetchMe, validateToken }
 })

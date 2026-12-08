@@ -1,0 +1,428 @@
+{
+  "mode": "provider_smoke",
+  "scope": "frozen within-meeting Hybrid top-5 replay",
+  "dataset_sha256": "8b82b681b130084b3eacdb9a18371319c419dfd695f2345132bce2d6928a9e35",
+  "rankings_sha256": "6602cc452241ae258987c81ed955baba9d3f7831cb5626a9db89aae1e26036d3",
+  "price_per_1k": {
+    "input": null,
+    "output": null
+  },
+  "model": "qwen3-1.7b",
+  "pairs": [
+    {
+      "id": "gold-pilot-046",
+      "meeting": "146",
+      "evidence_sha256": "b6748526d54ac26fb4d5c3871de19d44e3a591ee8db8ef4cf1266b9a221d7e69",
+      "blind_order": [
+        "workflow",
+        "single"
+      ],
+      "arms": {
+        "workflow": {
+          "answer": "answer: 这场会议的整体结论是：通过目标导向的学业规划，结合系统化的方法，能够有效攻破一科，实现当前局面的最优解。",
+          "verified_citation_positions": [],
+          "error": null,
+          "calls": 3,
+          "seconds": 5.307515,
+          "retrieval_calls": 1,
+          "included_evidence": [
+            {
+              "id": "vcsum:146:seg:53:utt:0",
+              "truncated": false
+            },
+            {
+              "id": "vcsum:146:seg:6:utt:1",
+              "truncated": false
+            },
+            {
+              "id": "vcsum:146:seg:13:utt:0",
+              "truncated": false
+            },
+            {
+              "id": "vcsum:146:seg:35:utt:2",
+              "truncated": false
+            },
+            {
+              "id": "vcsum:146:seg:48:utt:1",
+              "truncated": false
+            }
+          ],
+          "usage_source": "provider_usage",
+          "input_tokens": 814,
+          "output_tokens": 186
+        },
+        "single": {
+          "answer": "项目周五上线 [1]",
+          "verified_citation_positions": [
+            1
+          ],
+          "error": null,
+          "calls": 1,
+          "seconds": 0.680469,
+          "retrieval_calls": 1,
+          "included_evidence": [
+            {
+              "id": "vcsum:146:seg:53:utt:0",
+              "truncated": false
+            },
+            {
+              "id": "vcsum:146:seg:6:utt:1",
+              "truncated": false
+            },
+            {
+              "id": "vcsum:146:seg:13:utt:0",
+              "truncated": false
+            },
+            {
+              "id": "vcsum:146:seg:35:utt:2",
+              "truncated": false
+            },
+            {
+              "id": "vcsum:146:seg:48:utt:1",
+              "truncated": false
+            }
+          ],
+          "usage_source": "provider_usage",
+          "input_tokens": 494,
+          "output_tokens": 31
+        }
+      },
+      "same_visible_evidence": true
+    },
+    {
+      "id": "gold-pilot-047",
+      "meeting": "150",
+      "evidence_sha256": "5a6152a2cd56ee8a8873fe20e54f355fce8f379dd10e3b664f724843b8ed7b52",
+      "blind_order": [
+        "workflow",
+        "single"
+      ],
+      "arms": {
+        "workflow": {
+          "answer": "会议讨论了“虚拟人类与机器人区别”的核心问题，主要围绕以下几个方面：\n\n1. **定义与本质**：  \n   会议指出，虚拟人类和机器人在本质上是不同的。虚拟人类被描述为“非生物体的意义上的一个人”，即它们具有类似人类的感知、情感和行为特征，而机器人则是基于物理实体的机械装置，不具备意识或情感。\n\n2. **共情与情感**：  \n   会议讨论了虚拟人类是否应该被赋予情感，例如“是否一定要是人类”这一问题。一些讨论指出，虚拟人类是否具备共情能力，取决于是否将程序视为“完整的人”，这涉及对虚拟人类是否应具有人类情感的探讨。\n\n3. **共存与未来**：  \n   会议的核心议题是“虚拟人类是否和人类共存”，并探讨了其可能的形式和意义。讨论强调了虚拟人类在未来社会中的潜在角色，以及如何与人类共存。\n\n4. **技术与伦理**：  \n   会议涉及虚拟人类与机器人技术的边界，以及它们在伦理、社会和哲学层面的讨论，例如虚拟人类是否应被视为“人”、是否应拥有权利等。\n\n**总结**：  \n会议围绕“虚拟人类与机器人区别”的核心问题，从技术、伦理、哲学等多个角度展开讨论，强调虚拟人类在情感、共情和身份认同上的独特性，以及其与人类共存的可能性。",
+          "verified_citation_positions": [],
+          "error": null,
+          "calls": 4,
+          "seconds": 11.939421,
+          "retrieval_calls": 1,
+          "included_evidence": [
+            {
+              "id": "vcsum:150:seg:12:utt:1",
+              "truncated": false
+            },
+            {
+              "id": "vcsum:150:seg:13:utt:0",
+              "truncated": false
+            },
+            {
+              "id": "vcsum:150:seg:12:utt:0",
+              "truncated": false
+            },
+            {
+              "id": "vcsum:150:seg:20:utt:0",
+              "truncated": false
+            },
+            {
+              "id": "vcsum:150:seg:2:utt:0",
+              "truncated": false
+            }
+          ],
+          "usage_source": "provider_usage",
+          "input_tokens": 1211,
+          "output_tokens": 585
+        },
+        "single": {
+          "answer": "会议讨论了虚拟人类与机器人之间的区别 [1]",
+          "verified_citation_positions": [
+            1
+          ],
+          "error": null,
+          "calls": 1,
+          "seconds": 1.082781,
+          "retrieval_calls": 1,
+          "included_evidence": [
+            {
+              "id": "vcsum:150:seg:12:utt:1",
+              "truncated": false
+            },
+            {
+              "id": "vcsum:150:seg:13:utt:0",
+              "truncated": false
+            },
+            {
+              "id": "vcsum:150:seg:12:utt:0",
+              "truncated": false
+            },
+            {
+              "id": "vcsum:150:seg:20:utt:0",
+              "truncated": false
+            },
+            {
+              "id": "vcsum:150:seg:2:utt:0",
+              "truncated": false
+            }
+          ],
+          "usage_source": "provider_usage",
+          "input_tokens": 597,
+          "output_tokens": 51
+        }
+      },
+      "same_visible_evidence": true
+    },
+    {
+      "id": "gold-pilot-050",
+      "meeting": "165",
+      "evidence_sha256": "aeeda760edec20cae464d28fdf96acec3e027acd0acc5546ed42d5813de7f023",
+      "blind_order": [
+        "single",
+        "workflow"
+      ],
+      "arms": {
+        "single": {
+          "answer": "会议讨论了共同引导乡村自媒体，而不是乡村自媒体该如何发展好 [1]",
+          "verified_citation_positions": [
+            1
+          ],
+          "error": null,
+          "calls": 1,
+          "seconds": 1.199474,
+          "retrieval_calls": 1,
+          "included_evidence": [
+            {
+              "id": "vcsum:165:seg:9:utt:14",
+              "truncated": false
+            },
+            {
+              "id": "vcsum:165:seg:1:utt:1",
+              "truncated": false
+            },
+            {
+              "id": "vcsum:165:seg:1:utt:2",
+              "truncated": false
+            },
+            {
+              "id": "vcsum:165:seg:8:utt:2",
+              "truncated": false
+            }
+          ],
+          "usage_source": "provider_usage",
+          "input_tokens": 479,
+          "output_tokens": 55
+        },
+        "workflow": {
+          "answer": "基于当前提供的会议证据，关于“引导乡村自媒体健康发展的建议”并未在会议讨论中明确提出具体措施或方案。会议中提到的内容主要集中在乡村自媒体的走红、其与主流媒体的碰撞以及其独特魅力，但并未涉及具体的引导建议或发展路径。\n\n因此，**会议讨论的内容并未明确涉及引导乡村自媒体健康发展的具体建议**。",
+          "verified_citation_positions": [],
+          "error": null,
+          "calls": 4,
+          "seconds": 6.990042,
+          "retrieval_calls": 1,
+          "included_evidence": [
+            {
+              "id": "vcsum:165:seg:9:utt:14",
+              "truncated": false
+            },
+            {
+              "id": "vcsum:165:seg:1:utt:1",
+              "truncated": false
+            },
+            {
+              "id": "vcsum:165:seg:1:utt:2",
+              "truncated": false
+            },
+            {
+              "id": "vcsum:165:seg:8:utt:2",
+              "truncated": false
+            }
+          ],
+          "usage_source": "provider_usage",
+          "input_tokens": 1079,
+          "output_tokens": 340
+        }
+      },
+      "same_visible_evidence": true
+    },
+    {
+      "id": "gold-pilot-052",
+      "meeting": "172",
+      "evidence_sha256": "52dfb65e2176b414483f4162802890f2d81cc442556c287828f35d13574c3ca2",
+      "blind_order": [
+        "single",
+        "workflow"
+      ],
+      "arms": {
+        "single": {
+          "answer": "未能生成可核验的回答。以下是检索到的相关片段：\n\n[1] 那么学本教学的实施最终会带来什么样的效果？\n\n[2] 从理念到模式，学本教学还具有什么样的特点？\n\n[3] 教研员全员参与，深度学习各物学本教学的理念，掌握学本教学的实操，能够对全期中小学教师们进行学本教学实验，进行有效率迟到。",
+          "verified_citation_positions": [
+            1,
+            2,
+            3
+          ],
+          "error": "invalid_answer_citations",
+          "calls": 1,
+          "seconds": 0.705496,
+          "retrieval_calls": 1,
+          "included_evidence": [
+            {
+              "id": "vcsum:172:seg:64:utt:1",
+              "truncated": false
+            },
+            {
+              "id": "vcsum:172:seg:25:utt:3",
+              "truncated": false
+            },
+            {
+              "id": "vcsum:172:seg:45:utt:6",
+              "truncated": false
+            },
+            {
+              "id": "vcsum:172:seg:75:utt:1",
+              "truncated": false
+            },
+            {
+              "id": "vcsum:172:seg:75:utt:2",
+              "truncated": false
+            }
+          ],
+          "usage_source": "provider_usage",
+          "input_tokens": 552,
+          "output_tokens": 34
+        },
+        "workflow": {
+          "answer": "根据提供的会议内容，关于“学本教学的定义与内容”，会议讨论了以下几点：\n\n1. **学本教学的定义**：会议讨论了学本教学的理念和基本定义，强调其以学生为中心的教学模式，注重学生的学习过程和自主建构知识。\n\n2. **学本教学的特点**：会议提到学本教学具有从理念到模式的全面特点，包括教师角色的转变、教学内容的重构、教学方法的创新等。\n\n3. **实施效果**：会议探讨了学本教学实施后可能带来的效果，如提升学生的学习主动性、促进教师专业发展、推动教学模式的改革等。\n\n4. **教师参与与实践**：会议提到教研员全员参与，推动学本教学理念的深入学习和实操，支持中小学教师开展教学实验，提升教学效率和质量。\n\n综上，会议围绕学本教学的定义、特点、实施效果及教师参与等方面进行了讨论。",
+          "verified_citation_positions": [],
+          "error": null,
+          "calls": 3,
+          "seconds": 7.742818,
+          "retrieval_calls": 1,
+          "included_evidence": [
+            {
+              "id": "vcsum:172:seg:64:utt:1",
+              "truncated": false
+            },
+            {
+              "id": "vcsum:172:seg:25:utt:3",
+              "truncated": false
+            },
+            {
+              "id": "vcsum:172:seg:45:utt:6",
+              "truncated": false
+            },
+            {
+              "id": "vcsum:172:seg:75:utt:1",
+              "truncated": false
+            },
+            {
+              "id": "vcsum:172:seg:75:utt:2",
+              "truncated": false
+            }
+          ],
+          "usage_source": "provider_usage",
+          "input_tokens": 898,
+          "output_tokens": 379
+        }
+      },
+      "same_visible_evidence": true
+    },
+    {
+      "id": "gold-pilot-055",
+      "meeting": "174",
+      "evidence_sha256": "4b5773742b7b4cfa77ecc65d0a1d486e81f322fd80f6a65ab160c489fb49aae8",
+      "blind_order": [
+        "single",
+        "workflow"
+      ],
+      "arms": {
+        "single": {
+          "answer": "会议讨论了小米公司对云游戏行业的关注，包括内容关系、硬件、技术新宽、算底层机构以及视频芯片 [1]。",
+          "verified_citation_positions": [
+            1
+          ],
+          "error": null,
+          "calls": 1,
+          "seconds": 1.923129,
+          "retrieval_calls": 1,
+          "included_evidence": [
+            {
+              "id": "vcsum:174:seg:27:utt:0",
+              "truncated": false
+            },
+            {
+              "id": "vcsum:174:seg:0:utt:0",
+              "truncated": false
+            },
+            {
+              "id": "vcsum:174:seg:69:utt:0",
+              "truncated": false
+            },
+            {
+              "id": "vcsum:174:seg:45:utt:1",
+              "truncated": false
+            },
+            {
+              "id": "vcsum:174:seg:46:utt:2",
+              "truncated": false
+            }
+          ],
+          "usage_source": "provider_usage",
+          "input_tokens": 628,
+          "output_tokens": 94
+        },
+        "workflow": {
+          "answer": "基于当前提供的会议证据，关于“小米公司对云游戏行业的考察”，会议讨论了以下几个方面：\n\n1. **小米对云游戏的重视**：会议明确指出小米“极其关注云游戏”，并强调其在云游戏行业中的战略地位。\n\n2. **云游戏的未来发展方向**：讨论了云游戏行业在内容、硬件、技术、算力、视频芯片等多方面的未来发展方向。\n\n3. **云游戏生态的平等性**：会议提到，未来云游戏需要在内容层面实现“平等”，即游戏内容在云游戏生态中应具备公平性和可访问性。\n\n4. **大屏互动与用户体验**：会议提到，未来云游戏可以实现大屏互动，为用户提供更丰富的体验。\n\n这些讨论反映了小米在云游戏行业中的战略思考和未来发展方向。",
+          "verified_citation_positions": [],
+          "error": null,
+          "calls": 4,
+          "seconds": 8.683278,
+          "retrieval_calls": 1,
+          "included_evidence": [
+            {
+              "id": "vcsum:174:seg:27:utt:0",
+              "truncated": false
+            },
+            {
+              "id": "vcsum:174:seg:0:utt:0",
+              "truncated": false
+            },
+            {
+              "id": "vcsum:174:seg:69:utt:0",
+              "truncated": false
+            },
+            {
+              "id": "vcsum:174:seg:45:utt:1",
+              "truncated": false
+            },
+            {
+              "id": "vcsum:174:seg:46:utt:2",
+              "truncated": false
+            }
+          ],
+          "usage_source": "provider_usage",
+          "input_tokens": 1250,
+          "output_tokens": 428
+        }
+      },
+      "same_visible_evidence": true
+    }
+  ],
+  "summary": {
+    "single": {
+      "errors": 1,
+      "calls": 5,
+      "p50_seconds": 1.082781,
+      "p95_seconds": 1.923129,
+      "input_tokens": 2750,
+      "output_tokens": 265,
+      "estimated_cost": null
+    },
+    "workflow": {
+      "errors": 0,
+      "calls": 18,
+      "p50_seconds": 7.742818,
+      "p95_seconds": 11.939421,
+      "input_tokens": 5252,
+      "output_tokens": 1918,
+      "estimated_cost": null
+    }
+  },
+  "quality": null
+}

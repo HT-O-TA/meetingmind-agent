@@ -1,3 +1,4 @@
+import json
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -36,8 +37,16 @@ async def test_rag_citations_must_reference_evidence_seen_by_model(monkeypatch, 
         {"chunk_id": 2, "chunk_text": "Second evidence"},
     ]))
     llm = SimpleNamespace(
-        generate_answer=AsyncMock(return_value=answer),
-        last_context_manifest={"included": [{"content_ref": "retrieval:0"}]},
+        generate_answer=AsyncMock(return_value=(
+            json.dumps({
+                "answer": answer,
+                "citations": [
+                    {"citation_id": reference, "quote": "First evidence"}
+                    for reference in RAGService._answer_references(answer)
+                ],
+            }),
+            {"included": [{"content_ref": "retrieval:0", "truncated": False}]},
+        )),
     )
 
     result = await RAGService(vector, llm).ask("question")
@@ -46,3 +55,37 @@ async def test_rag_citations_must_reference_evidence_seen_by_model(monkeypatch, 
     assert ("invalid_answer_citations" in result["degradation"]["reasons"]) is rejected
     assert [item["citation_id"] for item in result["answer_citations"]] == ids
     assert (result["answer"] != answer) is rejected
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("quote, truncated, status, original", [
+    ("周五上线。", False, "exact", "周五上线。"),
+    ("周五 上线.", False, "normalized", "周五上线。"),
+    ("周五", False, "paragraph", None),
+    ("周五上线。", True, "paragraph", None),
+    ("周六上线。", False, "paragraph", None),
+    (42, False, None, None),
+])
+async def test_rag_quote_is_anchored_or_safely_degraded(monkeypatch, quote, truncated, status, original):
+    monkeypatch.setattr(settings, "ENABLE_RERANK", False)
+    text = "📌周五确认，周五上线。"
+    vector = SimpleNamespace(search_with_multi_retrieval=AsyncMock(return_value=[
+        {"chunk_id": 1, "chunk_text": text},
+    ]))
+    llm = SimpleNamespace(generate_answer=AsyncMock(return_value=(
+        json.dumps({"answer": "上线 [1]", "citations": [{"citation_id": "[1]", "quote": quote}]}),
+        {"included": [{"content_ref": "retrieval:0", "truncated": truncated}]},
+    )))
+
+    result = await RAGService(vector, llm).ask("question")
+
+    anchor = result["answer_citations"][0]["anchor"]
+    if status is None:
+        assert anchor is None
+        assert "invalid_answer_citations" in result["degradation"]["reasons"]
+    else:
+        assert anchor["status"] == status
+        if original is None:
+            assert anchor["start"] is None and anchor["end"] is None
+        else:
+            assert text[anchor["start"]:anchor["end"]] == original

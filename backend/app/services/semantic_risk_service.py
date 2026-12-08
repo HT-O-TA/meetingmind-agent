@@ -10,6 +10,7 @@ import time
 import hashlib
 from typing import Optional, Tuple, Dict, Any
 from dataclasses import dataclass
+from app.core.config import settings
 from app.core.logger import app_logger
 
 
@@ -64,8 +65,8 @@ class SemanticRiskResult:
 class SemanticRiskService:
     """语义风险感知服务"""
 
-    def __init__(self, model: str = "gpt-4o-mini", timeout_ms: int = 3000):
-        self._model = model
+    def __init__(self, model: Optional[str] = None, timeout_ms: int = 3000):
+        self._model = model or settings.LLM_MODEL
         self._timeout_ms = timeout_ms
         self._cache: Dict[str, SemanticRiskResult] = {}
         self._cache_max_size: int = 1000
@@ -136,7 +137,9 @@ class SemanticRiskService:
 
             # 解析结果
             content = ""
-            if isinstance(response, dict):
+            if isinstance(response, str):
+                content = response
+            elif isinstance(response, dict):
                 content = response.get("content", response.get("answer", ""))
             elif hasattr(response, "content"):
                 content = response.content

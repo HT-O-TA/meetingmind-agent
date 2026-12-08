@@ -139,6 +139,30 @@ class EmbeddingService:
         
         return embedding
     
+    def _remote_encode(self, texts: List[str]) -> Optional[List[List[float]]]:
+        """使用云端 OpenAI 兼容 Embeddings 接口（如阿里云百炼 text-embedding-v3）。"""
+        api_key = getattr(settings, "LLM_API_KEY", "") or ""
+        api_base = (getattr(settings, "LLM_API_BASE", "") or "").rstrip("/")
+        if not api_key or not api_base or api_key == "PROXY_MANAGED":
+            return None
+        try:
+            import httpx
+            model = os.environ.get("EMBEDDING_API_MODEL", "text-embedding-v3")
+            resp = httpx.post(
+                f"{api_base}/embeddings",
+                headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+                json={"model": model, "input": texts},
+                timeout=15.0,
+            )
+            resp.raise_for_status()
+            data = resp.json().get("data", [])
+            data.sort(key=lambda item: item.get("index", 0))
+            if len(data) == len(texts):
+                return [item["embedding"] for item in data]
+        except Exception as e:
+            app_logger.warning(f"Remote embedding failed, falling back to local word-freq: {e}")
+        return None
+
     def encode_text(self, text: str) -> List[float]:
         """
         单文本向量化
@@ -153,6 +177,9 @@ class EmbeddingService:
             return []
         
         if self.use_fallback:
+            remote = self._remote_encode([text])
+            if remote:
+                return remote[0]
             return self._fallback_encode(text)
         
         try:
@@ -176,6 +203,9 @@ class EmbeddingService:
             return []
         
         if self.use_fallback:
+            remote = self._remote_encode(texts)
+            if remote:
+                return remote
             return [self._fallback_encode(text) for text in texts]
 
         try:

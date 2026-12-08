@@ -1,41 +1,86 @@
 """反馈与 Bad Case API 端点"""
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
-from typing import List, Dict, Any, Optional
+from sqlalchemy import select
+from typing import List, Dict, Any, Optional, Literal
 from app.db.database import get_db
 from app.core.deps import get_current_user, get_admin_user
 from app.models.user import User
-from app.models.feedback import FeedbackType, BadCaseCategory, ResolutionStatus
+from app.models.feedback import FeedbackType, BadCase, BadCaseCategory, ResolutionStatus
 from app.services.feedback_service import get_feedback_service, FeedbackService
 
 router = APIRouter(tags=["用户反馈"])
 
 
+class FeedbackSubmission(BaseModel):
+    input_text: str
+    output_text: str
+    rating: Optional[int] = None
+    comment: Optional[str] = None
+    feedback_type: str = "user_comment"
+    answer_id: Optional[str] = Field(None, min_length=1, max_length=64)
+    run_id: Optional[str] = Field(None, min_length=1, max_length=64)
+
+
+class FeedbackPromotion(BaseModel):
+    category: BadCaseCategory
+    priority: Literal["low", "medium", "high"] = "medium"
+    expected_output: str | None = Field(None, max_length=20000)
+
+
+class ExpectedOutputUpdate(BaseModel):
+    expected_output: str | None = Field(max_length=20000)
+
+
+@router.post("/feedback/{feedback_id}/bad-case", response_model=Dict[str, Any])
+async def promote_feedback(
+    feedback_id: str, data: FeedbackPromotion,
+    db: AsyncSession = Depends(get_db), current_user: User = Depends(get_admin_user),
+) -> Dict[str, Any]:
+    case = await FeedbackService(db).promote_feedback(
+        feedback_id, data.category, priority=data.priority, expected_output=data.expected_output,
+    )
+    return {"bad_case_id": case.bad_case_id}
+
+
 @router.post("/feedback", response_model=Dict[str, Any])
 async def submit_feedback(
-    input_text: str,
-    output_text: str,
+    submission: Optional[FeedbackSubmission] = None,
+    input_text: Optional[str] = None,
+    output_text: Optional[str] = None,
     rating: Optional[int] = None,
     comment: Optional[str] = None,
     feedback_type: str = "user_comment",
+    answer_id: Optional[str] = Query(None, min_length=1, max_length=64),
+    run_id: Optional[str] = Query(None, min_length=1, max_length=64),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ) -> Dict[str, Any]:
     """
     提交用户反馈
     """
+    if submission is None:
+        if input_text is None or output_text is None:
+            raise HTTPException(status_code=422, detail="input_text and output_text are required")
+        submission = FeedbackSubmission(
+            input_text=input_text, output_text=output_text, rating=rating, comment=comment,
+            feedback_type=feedback_type, answer_id=answer_id, run_id=run_id,
+        )
     try:
-        feedback_type_enum = FeedbackType(feedback_type)
+        feedback_type_enum = FeedbackType(submission.feedback_type)
     except ValueError:
         raise HTTPException(status_code=400, detail="无效的反馈类型")
     
     service = await get_feedback_service(db)
+    correlation = submission.model_dump(include={"answer_id", "run_id"}, exclude_none=True)
     feedback = await service.add_feedback(
         feedback_type=feedback_type_enum,
-        input_text=input_text,
-        output_text=output_text,
-        rating=rating,
-        comment=comment
+        input_text=submission.input_text,
+        output_text=submission.output_text,
+        rating=submission.rating,
+        comment=submission.comment,
+        context=correlation or None,
     )
     
     return {
@@ -70,6 +115,11 @@ async def get_feedbacks(
         limit=limit,
         offset=offset
     )
+    case_ids = {f.bad_case_id for f in feedbacks if getattr(f, "bad_case_id", None) is not None}
+    cases = {}
+    if case_ids:
+        result = await db.execute(select(BadCase.id, BadCase.bad_case_id).where(BadCase.id.in_(case_ids)))
+        cases = {row.id: row.bad_case_id for row in result}
     
     return [
         {
@@ -79,6 +129,9 @@ async def get_feedbacks(
             "output_text": f.output_text,
             "rating": f.rating,
             "comment": f.comment,
+            "answer_id": (f.context or {}).get("answer_id"),
+            "run_id": (f.context or {}).get("run_id"),
+            "bad_case_id": cases.get(getattr(f, "bad_case_id", None)),
             "timestamp": f.timestamp.isoformat()
         }
         for f in feedbacks
@@ -187,19 +240,37 @@ async def get_bad_case(
     
     if not bad_case:
         raise HTTPException(status_code=404, detail="Bad Case 不存在")
-    
+
+    improvements = await service.get_improvements(bad_case.id)
+    source = await service.get_case_source_feedback(bad_case.id)
     return {
         "bad_case_id": bad_case.bad_case_id,
         "category": bad_case.category.value,
         "input_text": bad_case.input_text,
         "actual_output": bad_case.actual_output,
+        "source_feedback": {
+            "feedback_id": source.feedback_id,
+            "answer_id": (source.context or {}).get("answer_id"),
+            "run_id": (source.context or {}).get("run_id"),
+        } if source else None,
         "expected_output": bad_case.expected_output,
         "analysis": bad_case.analysis,
         "improvement_plan": bad_case.improvement_plan,
         "resolution_status": bad_case.resolution_status.value,
         "priority": bad_case.priority,
         "timestamp": bad_case.timestamp.isoformat(),
-        "updated_at": bad_case.updated_at.isoformat() if bad_case.updated_at else None
+        "updated_at": bad_case.updated_at.isoformat() if bad_case.updated_at else None,
+        "improvements": [
+            {
+                "improvement_id": record.improvement_id,
+                "action_type": record.action_type,
+                "description": record.description,
+                "verification_result": record.verification_result or "pending",
+                "implemented_at": record.implemented_at.isoformat() if record.implemented_at else None,
+                "verified_at": record.verified_at.isoformat() if record.verified_at else None,
+            }
+            for record in improvements
+        ],
     }
 
 
@@ -212,13 +283,16 @@ async def update_bad_case(
     resolution_status: Optional[str] = None,
     priority: Optional[str] = None,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_admin_user)
+    current_user: User = Depends(get_admin_user),
+    body: ExpectedOutputUpdate | None = None,
 ) -> Dict[str, Any]:
     """
     更新 Bad Case
     """
     update_data = {}
-    if expected_output is not None:
+    if body is not None:
+        update_data["expected_output"] = body.expected_output
+    elif expected_output is not None:
         update_data["expected_output"] = expected_output
     if analysis is not None:
         update_data["analysis"] = analysis

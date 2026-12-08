@@ -1,7 +1,7 @@
 """RAG 对外契约：版本化回答、引用、降级信息和时延。"""
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.response import Response
 
@@ -19,6 +19,27 @@ class RAGAskRequest(BaseModel):
     use_llm: bool = Field(True, description="是否使用 LLM 生成回答")
 
 
+class ModelCitation(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid", str_strip_whitespace=True)
+
+    citation_id: str = Field(pattern=r"^\[[1-9][0-9]*\]$", max_length=8)
+    quote: str = Field(min_length=1, max_length=500)
+
+
+class ModelRAGAnswer(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid", str_strip_whitespace=True)
+
+    answer: str = Field(min_length=1, max_length=20000)
+    citations: list[ModelCitation] = Field(max_length=50)
+
+
+class CitationAnchor(BaseModel):
+    status: Literal["exact", "normalized", "paragraph"]
+    text_sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
+    start: int | None = Field(default=None, ge=0)
+    end: int | None = Field(default=None, gt=0)
+
+
 class Citation(BaseModel):
     citation_id: str
     source_id: str
@@ -33,6 +54,7 @@ class Citation(BaseModel):
     retrieval_sources: List[str] = Field(default_factory=list)
     retrieval_stage_metrics: Dict[str, Any] = Field(default_factory=dict)
     text_excerpt: str = ""
+    anchor: CitationAnchor | None = None
 
 
 class DegradationInfo(BaseModel):
@@ -64,5 +86,9 @@ class RAGResult(BaseModel):
     evaluation: Optional[Dict[str, Any]] = None
 
 
+class RAGAnswer(RAGResult):
+    answer_id: str
+
+
 class RAGAPIResponse(Response):
-    data: RAGResult
+    data: RAGAnswer

@@ -142,6 +142,17 @@ class ContextAssembler:
         candidates: list[ContextCandidate] = []
         candidates.extend(self._tool_candidates(state.get("task_contexts") or {}))
 
+        profile_chars = 0
+        for item in (state.get("project_profile") or [])[:10]:
+            content = json.dumps(item, ensure_ascii=False, separators=(",", ":"))
+            profile_chars += len(content) + 100
+            if profile_chars > 2400:
+                break
+            candidates.append(ContextCandidate(
+                source="project_profile", content_ref=item["ref"],
+                content=content, priority=90,
+            ))
+
         for index, chunk in enumerate(state.get("context") or []):
             if isinstance(chunk, Mapping):
                 content = str(chunk.get("content") or chunk.get("chunk_text") or "")

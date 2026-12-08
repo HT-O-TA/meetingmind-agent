@@ -20,7 +20,7 @@ sys.path.insert(0, str(BACKEND))
 DEFAULT_DATASET = BACKEND / "evaluation/datasets/route_eval_v1.jsonl"
 
 
-async def run(classifier_mode: str, dataset: Path, semantic: bool = False):
+async def run(classifier_mode: str, dataset: Path, semantic: bool = False, layered: bool = False):
     from app.services.intent_router import IntentRouter
 
     classifier = None
@@ -40,10 +40,15 @@ async def run(classifier_mode: str, dataset: Path, semantic: bool = False):
         semantic_task_classifier=semantic_classifier,
     )
     rows = [json.loads(x) for x in dataset.read_text(encoding="utf-8").splitlines() if x.strip()]
+    if semantic_classifier is not None:
+        semantic_classifier.detect(rows[0]["question"])
     results = []
     for row in rows:
         t0 = time.perf_counter()
-        decision = await router.route(row["question"])
+        decision = (
+            await router.route_layered(row["question"], meeting_id=row.get("meeting_id"))
+            if layered else await router.route(row["question"])
+        )
         latency = (time.perf_counter() - t0) * 1000
         results.append({
             "id": row["id"], "group": row["group"],
@@ -52,6 +57,7 @@ async def run(classifier_mode: str, dataset: Path, semantic: bool = False):
             "predicted": f"{decision.workflow_type.value}/{decision.task_type.value}",
             "expected": f"{row['workflow_type']}/{row['task_type']}",
             "latency_ms": round(latency, 1),
+            "route_reason": decision.reason,
         })
     return results
 
@@ -77,10 +83,11 @@ def main():
     parser.add_argument("--classifier", choices=["local", "rules"], default="rules")
     parser.add_argument("--dataset", type=Path, default=DEFAULT_DATASET)
     parser.add_argument("--semantic", action="store_true", help="启用 bge-m3 语义任务识别")
+    parser.add_argument("--layered", action="store_true")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
-    results = asyncio.run(run(args.classifier, args.dataset, args.semantic))
-    summary = {"classifier": args.classifier, "semantic": args.semantic,
+    results = asyncio.run(run(args.classifier, args.dataset, args.semantic, args.layered))
+    summary = {"classifier": args.classifier, "semantic": args.semantic, "layered": args.layered,
                "dataset": args.dataset.name, **summarize(results)}
     if args.output:
         args.output.write_text(json.dumps({**summary, "per_record": results}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

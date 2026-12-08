@@ -98,6 +98,7 @@ CHECKPOINT_STATE_FIELDS = frozenset(
         "resume_from_tool_index",
         "meeting_id",
         "document_ids",
+        "profile_meeting_ids",
         "context_manifest",
         "current_phase",
         "task_type",
@@ -155,6 +156,7 @@ _REDACTED_CHANNEL_DEFAULTS: Dict[str, Any] = {
     # from carrying them forward through a delta channel.
     "context": [],
     "raw_context": [],
+    "project_profile": [],
     "cot_thoughts": [],
     "human_confirmations": [],
     "session_context": None,

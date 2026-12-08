@@ -74,7 +74,7 @@ Authorization: Bearer <token>
 
 具体数值由两份 `.env.example` 中的 `RATE_LIMIT_*` 配置覆盖。超限返回429；Redis不可用时，受保护入口返回503。因此，本地启动后不能只看容器处于运行状态，还应确认 `/ready` 中的 Redis 状态，并对受保护接口执行一次真实请求。
 
-当前限流已经通过离线契约测试，但本机 Redis 真实冒烟在 2026-11-24 仍因连接超时未完成。该事实不影响普通离线测试，但影响上线验收。
+限流已通过离线契约和本机双 API 验收。同一账号跨实例共用 Redis 额度，示例请求依次返回 200、200、429。
 
 Agent内部并行执行还设置了失败率停止门禁：每个执行波次结束后计算累计失败率，默认达到30%就停止后续波次，并把尚未执行的任务标记为跳过。该阈值可通过`PARALLEL_FAILURE_THRESHOLD`调整。它用于限制失败扩散，不是会在多个请求之间保持Open/Half-Open状态的完整熔断器。
 
@@ -114,3 +114,12 @@ Compose中的Redis、RabbitMQ、Backend、Worker和Frontend统一使用Docker `l
 ## 开发测试
 
 核心契约测试位于 `backend/tests/contracts/`；真实 Redis、PostgreSQL、RabbitMQ 集成测试位于 `backend/tests/integration/`。完整评估使用 `backend/scripts/evaluate.py`，合成数据报告必须明确标注为合成结果。
+
+## Docker 发版与公网更新
+
+1. 从包含所需源码、文档和脱敏证据的最终提交构建镜像，等待 CI。生产 Compose 默认关闭 ASR 和重排。提供 WAV 转写时需准备带 ASR 依赖和模型的 Worker。
+2. 在隔离环境对候选镜像和已有库副本验证迁移、就绪检查、登录与权限、会议导出、账号管理、SSE 和队列。
+3. Docker 发布工作流在推送版本标签（v 开头）或手动触发后发布前后端镜像到 GHCR。
+4. 单独更新公网主机。切换前保留旧镜像并验证数据库备份可恢复，切换后核对所用镜像版本，并经 HTTPS 走一遍核心业务。
+
+当前留存记录覆盖本机网页业务和生产 Compose 静态解析。最终候选镜像、已有库升级、回滚和公网版本复验仍待执行。

@@ -19,7 +19,7 @@ _EXTERNAL_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 
 
 class AgentConcurrencyMiddleware:
-    paths = {"/api/v1/agents/query", "/api/v1/agents/query-stream"}
+    paths = {"/api/v1/agents/query", "/api/v1/agents/query-stream", "/api/v1/rag/ask-stream"}
 
     def __init__(self, app):
         self.app = app

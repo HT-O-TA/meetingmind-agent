@@ -1,0 +1,14 @@
+{
+  "schema_version": "meetingmind.retrieval-policy.v1",
+  "policy": {
+    "bm25_weight": 0.0,
+    "vector_weight": 1.0
+  },
+  "previous_policy": {
+    "bm25_weight": 1.0,
+    "vector_weight": 0.0
+  },
+  "approved_by": "synthetic-workflow-test-not-real-review",
+  "experiment_hash": "5b3a1ea1883ef29e821dbb2d1829389fe54941219857795a4e32127bde2c8157",
+  "dataset_hash": "9c015e08fc208ae8254b2e197972598efca970805afb5755b0cfcfdece66f401"
+}

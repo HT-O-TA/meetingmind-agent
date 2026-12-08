@@ -1,0 +1,2671 @@
+diff --git a/.env.example b/.env.example
+index a639194..585164e 100644
+--- a/.env.example
++++ b/.env.example
+@@ -58,3 +58,31 @@ JIRA_API_TOKEN=
+ 
+ # ==================== 日志配置 ====================
+ LOG_LEVEL=INFO
++# Redis API 限流（生产默认开启）
++RATE_LIMIT_ENABLED=true
++RATE_LIMIT_LOGIN_COUNT=5
++RATE_LIMIT_LOGIN_WINDOW_SECONDS=300
++RATE_LIMIT_REGISTER_COUNT=3
++RATE_LIMIT_REGISTER_WINDOW_SECONDS=3600
++RATE_LIMIT_RAG_COUNT=20
++RATE_LIMIT_RAG_WINDOW_SECONDS=60
++RATE_LIMIT_AGENT_COUNT=10
++RATE_LIMIT_AGENT_WINDOW_SECONDS=60
++RATE_LIMIT_AGENT_STREAM_COUNT=5
++RATE_LIMIT_AGENT_STREAM_WINDOW_SECONDS=60
++RATE_LIMIT_AGENT_BATCH_COUNT=2
++RATE_LIMIT_AGENT_BATCH_WINDOW_SECONDS=60
++RATE_LIMIT_TASK_COUNT=10
++RATE_LIMIT_TASK_WINDOW_SECONDS=60
++RATE_LIMIT_DOCUMENT_BATCH_COUNT=2
++RATE_LIMIT_DOCUMENT_BATCH_WINDOW_SECONDS=60
++RATE_LIMIT_TASK_RETRY_COUNT=5
++RATE_LIMIT_TASK_RETRY_WINDOW_SECONDS=60
++RATE_LIMIT_TASK_WAIT_COUNT=5
++RATE_LIMIT_TASK_WAIT_WINDOW_SECONDS=60
++PARALLEL_FAILURE_THRESHOLD=0.3
++HEALTH_CHECK_TIMEOUT_SECONDS=2
++AGENT_HTTP_MAX_IN_FLIGHT=8
++FORWARDED_ALLOW_IPS=127.0.0.1
++DOCKER_LOG_MAX_SIZE=10m
++DOCKER_LOG_MAX_FILES=3
+diff --git a/.gitignore b/.gitignore
+index 9b69d32..a22119b 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -175,4 +175,3 @@ backend/local/
+ .context-guard/
+ .mcp.json
+ CLAUDE.md
+-tools/errand-mcp/
+diff --git a/backend/.env.example b/backend/.env.example
+index 19bad9d..e8a795f 100644
+--- a/backend/.env.example
++++ b/backend/.env.example
+@@ -125,3 +125,30 @@ JIRA_API_TOKEN=
+ JIRA_HTTP_TIMEOUT_SECONDS=15
+ JIRA_MAX_RETRIES=2
+ JIRA_MAX_RETRY_DELAY_SECONDS=10
++# Redis API 限流（本机 Conda 后端同样默认开启）
++RATE_LIMIT_ENABLED=true
++RATE_LIMIT_LOGIN_COUNT=5
++RATE_LIMIT_LOGIN_WINDOW_SECONDS=300
++RATE_LIMIT_REGISTER_COUNT=3
++RATE_LIMIT_REGISTER_WINDOW_SECONDS=3600
++RATE_LIMIT_RAG_COUNT=20
++RATE_LIMIT_RAG_WINDOW_SECONDS=60
++RATE_LIMIT_AGENT_COUNT=10
++RATE_LIMIT_AGENT_WINDOW_SECONDS=60
++RATE_LIMIT_AGENT_STREAM_COUNT=5
++RATE_LIMIT_AGENT_STREAM_WINDOW_SECONDS=60
++RATE_LIMIT_AGENT_BATCH_COUNT=2
++RATE_LIMIT_AGENT_BATCH_WINDOW_SECONDS=60
++RATE_LIMIT_TASK_COUNT=10
++RATE_LIMIT_TASK_WINDOW_SECONDS=60
++RATE_LIMIT_DOCUMENT_BATCH_COUNT=2
++RATE_LIMIT_DOCUMENT_BATCH_WINDOW_SECONDS=60
++RATE_LIMIT_TASK_RETRY_COUNT=5
++RATE_LIMIT_TASK_RETRY_WINDOW_SECONDS=60
++RATE_LIMIT_TASK_WAIT_COUNT=5
++RATE_LIMIT_TASK_WAIT_WINDOW_SECONDS=60
++PARALLEL_FAILURE_THRESHOLD=0.3
++HEALTH_CHECK_TIMEOUT_SECONDS=2
++AGENT_HTTP_MAX_IN_FLIGHT=8
++DOCKER_LOG_MAX_SIZE=10m
++DOCKER_LOG_MAX_FILES=3
+diff --git a/backend/app/agents/agent_service.py b/backend/app/agents/agent_service.py
+index aa9851d..0f00eba 100644
+--- a/backend/app/agents/agent_service.py
++++ b/backend/app/agents/agent_service.py
+@@ -505,11 +505,21 @@ class AgentService:
+         # Permissions are reconstructed from the current authenticated user;
+         # the scope persisted in a checkpoint is diagnostic only.
+         if access_scope is not None:
++            if access_scope.get("can_write") is False:
++                app_logger.warning(
++                    "HITL resume denied confirmation_id={} user_id={} reason=write_permission_revoked",
++                    request_id, user_id,
++                )
++                return {"success": False, "mode": "checkpoint_write_denied", "message": "当前用户已无写权限"}
+             state_for_scope = dict(snapshot)
+             state_for_scope["access_scope"] = access_scope
+             try:
+                 current_envelope = InputPreprocessor().build_envelope(state_for_scope)
+             except InputContractError:
++                app_logger.warning(
++                    "HITL resume denied confirmation_id={} user_id={} reason=resource_scope_denied",
++                    request_id, user_id,
++                )
+                 return {"success": False, "mode": "checkpoint_scope_denied", "message": "当前用户已无权访问确认点资源"}
+             snapshot["access_scope"] = access_scope
+         else:
+diff --git a/backend/app/api/v1/endpoints/agents.py b/backend/app/api/v1/endpoints/agents.py
+index eebae62..e7af9c8 100644
+--- a/backend/app/api/v1/endpoints/agents.py
++++ b/backend/app/api/v1/endpoints/agents.py
+@@ -1,6 +1,7 @@
+ """Agent 查询、流式事件与高风险工具确认端点。"""
+ import asyncio
+ import time
++from anyio import move_on_after
+ from typing import Annotated, Optional, List, Dict, Any
+ from fastapi import APIRouter, Depends
+ from fastapi.responses import StreamingResponse
+@@ -13,6 +14,8 @@ from app.core.dependencies import get_llm_service, get_vector_search_service
+ from app.core.logger import app_logger
+ from app.core.deps import get_current_user
+ from app.core.security import AccessContext, user_role_value
++from app.core.config import settings
++from app.core.rate_limiter import user_rate_limit
+ from app.models.user import User
+ from app.agents.memory import SessionMemoryStore
+ import json
+@@ -93,9 +96,14 @@ class AgentBatchRequest(BaseModel):
+ @router.post("/query")
+ async def agent_query(
+     request: AgentQueryRequest,
++    current_user: User = Depends(get_current_user),
++    _rate_limit: None = Depends(user_rate_limit(
++        "agent",
++        settings.RATE_LIMIT_AGENT_COUNT,
++        settings.RATE_LIMIT_AGENT_WINDOW_SECONDS,
++    )),
+     llm_service: LLMService = Depends(get_llm_service),
+     vector_search_service: VectorSearchService = Depends(get_vector_search_service),
+-    current_user: User = Depends(get_current_user),
+ ):
+     start_time = time.time()
+     
+@@ -173,9 +181,14 @@ async def agent_query(
+ @router.post("/query-stream")
+ async def agent_query_stream(
+     request: AgentQueryRequest,
++    current_user: User = Depends(get_current_user),
++    _rate_limit: None = Depends(user_rate_limit(
++        "agent_stream",
++        settings.RATE_LIMIT_AGENT_STREAM_COUNT,
++        settings.RATE_LIMIT_AGENT_STREAM_WINDOW_SECONDS,
++    )),
+     llm_service: LLMService = Depends(get_llm_service),
+     vector_search_service: VectorSearchService = Depends(get_vector_search_service),
+-    current_user: User = Depends(get_current_user),
+ ):
+     """Agent 流式查询；仅返回可公开进度、确认请求和最终结果。"""
+     
+@@ -265,20 +278,19 @@ async def agent_query_stream(
+             message = json.dumps({"type": "final", "data": final_result}, ensure_ascii=False)
+             yield f"data: {message}\n\n"
+             yield "data: [DONE]\n\n"
+-        except asyncio.CancelledError:
+-            if task and not task.done():
+-                task.cancel()
+-            raise
+         except Exception as e:
+             app_logger.exception(f"[API] Agent流式查询失败: {e}")
+-            if task and not task.done():
+-                task.cancel()
+             error = json.dumps(
+                 {"type": "error", "data": {"message": "Agent stream failed"}},
+                 ensure_ascii=False,
+             )
+             yield f"data: {error}\n\n"
+             yield "data: [DONE]\n\n"
++        finally:
++            if task and not task.done():
++                task.cancel()
++                with move_on_after(2, shield=True):
++                    await asyncio.gather(task, return_exceptions=True)
+     
+     return StreamingResponse(
+         generate(),
+@@ -293,9 +305,14 @@ async def agent_query_stream(
+ @router.post("/batch")
+ async def agent_batch_query(
+     request: AgentBatchRequest,
++    current_user: User = Depends(get_current_user),
++    _rate_limit: None = Depends(user_rate_limit(
++        "agent_batch",
++        settings.RATE_LIMIT_AGENT_BATCH_COUNT,
++        settings.RATE_LIMIT_AGENT_BATCH_WINDOW_SECONDS,
++    )),
+     llm_service: LLMService = Depends(get_llm_service),
+     vector_search_service: VectorSearchService = Depends(get_vector_search_service),
+-    current_user: User = Depends(get_current_user),
+ ):
+     agent_service = await get_agent_service(
+         llm_service=llm_service,
+diff --git a/backend/app/api/v1/endpoints/documents.py b/backend/app/api/v1/endpoints/documents.py
+index 4eb3471..e7f3a61 100644
+--- a/backend/app/api/v1/endpoints/documents.py
++++ b/backend/app/api/v1/endpoints/documents.py
+@@ -11,6 +11,7 @@ from app.models.user import User
+ from app.core.config import settings
+ from app.core.exceptions import AppException
+ from app.core.security import is_admin_user, require_write_user
++from app.core.rate_limiter import user_rate_limit
+ from app.services.meeting_service import MeetingService
+ from app.services.input_admission import FileAdmissionError, input_admission_policy
+ 
+@@ -136,6 +137,11 @@ async def batch_upload_documents(
+     department: Optional[str] = Form(None),
+     db: AsyncSession = Depends(get_db),
+     current_user: User = Depends(get_current_user),
++    _rate_limit: None = Depends(user_rate_limit(
++        "document_batch_upload",
++        settings.RATE_LIMIT_DOCUMENT_BATCH_COUNT,
++        settings.RATE_LIMIT_DOCUMENT_BATCH_WINDOW_SECONDS,
++    )),
+ ):
+     """批量上传多个文档"""
+     import time
+diff --git a/backend/app/api/v1/endpoints/rag.py b/backend/app/api/v1/endpoints/rag.py
+index 38cceff..fbbb4f8 100644
+--- a/backend/app/api/v1/endpoints/rag.py
++++ b/backend/app/api/v1/endpoints/rag.py
+@@ -12,6 +12,7 @@ from app.core.deps import get_current_user
+ from app.core.security import AccessContext
+ from app.models.user import User
+ from app.schemas.rag import RAGAPIResponse
++from app.core.rate_limiter import user_rate_limit
+ 
+ router = APIRouter(tags=["RAG 问答"])
+ 
+@@ -28,8 +29,13 @@ async def get_rag_service(db: AsyncSession = Depends(get_db)) -> RAGService:
+ @router.post("/ask", summary="RAG 智能问答", response_model=RAGAPIResponse)
+ async def rag_ask(
+     request: RAGAskRequest,
+-    rag_service: RAGService = Depends(get_rag_service),
+     current_user: User = Depends(get_current_user),
++    _rate_limit: None = Depends(user_rate_limit(
++        "rag",
++        settings.RATE_LIMIT_RAG_COUNT,
++        settings.RATE_LIMIT_RAG_WINDOW_SECONDS,
++    )),
++    rag_service: RAGService = Depends(get_rag_service),
+ ):
+     """
+     RAG 智能问答接口
+diff --git a/backend/app/api/v1/endpoints/tasks.py b/backend/app/api/v1/endpoints/tasks.py
+index 4587e73..09662e0 100644
+--- a/backend/app/api/v1/endpoints/tasks.py
++++ b/backend/app/api/v1/endpoints/tasks.py
+@@ -24,6 +24,7 @@ from app.models.meeting import Meeting
+ from app.db.database import get_db
+ from app.core.logger import app_logger
+ from app.core.security import require_write_user
++from app.core.rate_limiter import user_rate_limit
+ from app.services.input_admission import FileAdmissionError, input_admission_policy
+ from sqlalchemy.ext.asyncio import AsyncSession
+ from app.core.cache import cache_delete
+@@ -52,6 +53,7 @@ class TaskResponse(BaseModel):
+     max_attempts: int = 1
+     error_category: Optional[str] = None
+     published_at: Optional[str] = None
++    origin_request_id: Optional[str] = None
+ 
+ 
+ class TaskListResponse(BaseModel):
+@@ -75,6 +77,7 @@ def task_info_to_response(task_info: TaskInfo) -> TaskResponse:
+         max_attempts=task_info.max_attempts,
+         error_category=task_info.error_category,
+         published_at=task_info.published_at,
++        origin_request_id=task_info.request_id,
+     )
+ 
+ 
+@@ -84,6 +87,11 @@ async def create_document_task(
+     current_user: User = Depends(get_current_user),
+     idempotency_key: Optional[str] = Header(None, alias="Idempotency-Key"),
+     db: AsyncSession = Depends(get_db),
++    _rate_limit: None = Depends(user_rate_limit(
++        "task_create",
++        settings.RATE_LIMIT_TASK_COUNT,
++        settings.RATE_LIMIT_TASK_WINDOW_SECONDS,
++    )),
+ ):
+     """
+     创建文档异步处理任务
+@@ -132,6 +140,11 @@ async def create_audio_task(
+     current_user: User = Depends(get_current_user),
+     idempotency_key: Optional[str] = Header(None, alias="Idempotency-Key"),
+     db: AsyncSession = Depends(get_db),
++    _rate_limit: None = Depends(user_rate_limit(
++        "task_create",
++        settings.RATE_LIMIT_TASK_COUNT,
++        settings.RATE_LIMIT_TASK_WINDOW_SECONDS,
++    )),
+ ):
+     """上传受管 WAV，异步产出带说话人/时间戳的会议证据。"""
+     require_write_user(current_user)
+@@ -318,6 +331,11 @@ async def delete_task(
+ async def retry_publish_task(
+     task_id: str,
+     current_user: User = Depends(get_current_user),
++    _rate_limit: None = Depends(user_rate_limit(
++        "task_retry_publish",
++        settings.RATE_LIMIT_TASK_RETRY_COUNT,
++        settings.RATE_LIMIT_TASK_RETRY_WINDOW_SECONDS,
++    )),
+ ):
+     require_write_user(current_user)
+     try:
+@@ -333,7 +351,12 @@ async def retry_publish_task(
+ async def wait_task_complete(
+     task_id: str,
+     timeout: int = Query(300, ge=1, le=3600, description="超时时间（秒）"),
+-    current_user: User = Depends(get_current_user)
++    current_user: User = Depends(get_current_user),
++    _rate_limit: None = Depends(user_rate_limit(
++        "task_wait",
++        settings.RATE_LIMIT_TASK_WAIT_COUNT,
++        settings.RATE_LIMIT_TASK_WAIT_WINDOW_SECONDS,
++    )),
+ ):
+     """
+     等待任务完成（长轮询）
+diff --git a/backend/app/api/v1/endpoints/users.py b/backend/app/api/v1/endpoints/users.py
+index 4b7c3ed..1b1c0a0 100644
+--- a/backend/app/api/v1/endpoints/users.py
++++ b/backend/app/api/v1/endpoints/users.py
+@@ -1,4 +1,5 @@
+-from fastapi import APIRouter, Depends
++from fastapi import APIRouter, Depends, Request
++from fastapi import Response as FastAPIResponse
+ from sqlalchemy.ext.asyncio import AsyncSession
+ 
+ from app.core.deps import get_current_user
+@@ -8,19 +9,46 @@ from app.db.database import get_db
+ from app.models.user import User
+ from app.schemas.user import TokenOut, UserCreate, UserLogin, UserOut
+ from app.services.user_service import UserService
++from app.core.config import settings
++from app.core.rate_limiter import enforce_anonymous_rate_limit
+ 
+ 
+ router = APIRouter()
+ 
+ 
+ @router.post("/register", response_model=Response)
+-async def register(data: UserCreate, db: AsyncSession = Depends(get_db)):
++async def register(
++    data: UserCreate,
++    request: Request,
++    response: FastAPIResponse,
++    db: AsyncSession = Depends(get_db),
++):
++    await enforce_anonymous_rate_limit(
++        request=request,
++        response=response,
++        bucket="register",
++        limit=settings.RATE_LIMIT_REGISTER_COUNT,
++        window=settings.RATE_LIMIT_REGISTER_WINDOW_SECONDS,
++    )
+     user = await UserService(db).create(data)
+     return Response.created(UserOut.model_validate(user), "注册成功")
+ 
+ 
+ @router.post("/login", response_model=Response)
+-async def login(data: UserLogin, db: AsyncSession = Depends(get_db)):
++async def login(
++    data: UserLogin,
++    request: Request,
++    response: FastAPIResponse,
++    db: AsyncSession = Depends(get_db),
++):
++    await enforce_anonymous_rate_limit(
++        request=request,
++        response=response,
++        bucket="login",
++        limit=settings.RATE_LIMIT_LOGIN_COUNT,
++        window=settings.RATE_LIMIT_LOGIN_WINDOW_SECONDS,
++        subject=data.username,
++    )
+     user = await UserService(db).authenticate(data.username, data.password)
+     token = create_access_token({"sub": str(user.id), "username": user.username})
+     return Response.ok(TokenOut(access_token=token, user=UserOut.model_validate(user)), "登录成功")
+diff --git a/backend/app/core/cache_init.py b/backend/app/core/cache_init.py
+index db5a61e..4726efd 100644
+--- a/backend/app/core/cache_init.py
++++ b/backend/app/core/cache_init.py
+@@ -199,10 +199,11 @@ async def cache_get(key: str) -> Optional[Any]:
+             if key.startswith("api_cache:"):
+                 _cache_stats["api_cache_misses"] += 1
+             return None
++        decoded = json.loads(value)
+         _cache_stats["total_hits"] += 1
+         if key.startswith("api_cache:"):
+             _cache_stats["api_cache_hits"] += 1
+-        return json.loads(value)  # JSON 反序列化
++        return decoded
+     except Exception as e:
+         _cache_stats["total_misses"] += 1
+         if key.startswith("api_cache:"):
+@@ -507,9 +508,9 @@ async def release_lock(key: str) -> bool:
+     return await cache_delete(key)
+ 
+ 
+-async def rate_limit(key: str, limit: int, window: int) -> tuple[bool, int]:
++async def rate_limit(key: str, limit: int, window: int) -> tuple[bool, int, int, int]:
+     """
+-    限流检查（滑动窗口计数器算法）
++    限流检查（Redis Lua 原子固定窗口计数）
+     
+     参数：
+         key: 限流键（如 "ip:192.168.1.1" 或 "user:123"）
+@@ -517,22 +518,32 @@ async def rate_limit(key: str, limit: int, window: int) -> tuple[bool, int]:
+         window: 时间窗口大小（秒）
+     
+     返回：
+-        (是否允许, 当前计数)
++        (是否允许, 当前计数, 配置上限, 剩余窗口秒数)
+     
+     示例：
+         # 限制每分钟最多 60 次请求
+-        allowed, count = await rate_limit("ip:192.168.1.1", limit=60, window=60)
++        allowed, count, limit, retry_after = await rate_limit(
++            "ip:192.168.1.1", limit=60, window=60
++        )
+         if not allowed:
+             return {"error": "请求过于频繁"}
+     """
+     if not _redis:
+-        return True, 0
++        raise RuntimeError("Redis is unavailable for rate limiting")
+     try:
+-        count = await _redis.incr(key)  # 原子递增
+-        if count == 1:
+-            # 首次请求，设置过期时间
+-            await _redis.expire(key, window)
+-        return count <= limit, count
++        script = """
++        local count = redis.call('INCR', KEYS[1])
++        local ttl = redis.call('TTL', KEYS[1])
++        if count == 1 or ttl < 0 then
++            redis.call('EXPIRE', KEYS[1], ARGV[1])
++            ttl = tonumber(ARGV[1])
++        end
++        return {count, ttl}
++        """
++        result = await _redis.eval(script, 1, key, window)
++        count = int(result[0])
++        retry_after = max(0, int(result[1]))
++        return count <= limit, count, limit, retry_after
+     except Exception as e:
+         app_logger.warning(f"rate_limit error key={key}: {e}")
+-        return True, 0
++        raise RuntimeError("Redis rate limiting failed") from e
+diff --git a/backend/app/core/config.py b/backend/app/core/config.py
+index 3411b5d..510f019 100644
+--- a/backend/app/core/config.py
++++ b/backend/app/core/config.py
+@@ -55,12 +55,38 @@ class Settings(BaseSettings):
+ 
+     # ==================== 日志配置 ====================
+     LOG_LEVEL: str = "INFO"  # 日志级别：DEBUG / INFO / WARNING / ERROR / CRITICAL
++    HEALTH_CHECK_TIMEOUT_SECONDS: float = 2.0
++    METRICS_ENABLED: bool = False
++    AGENT_HTTP_MAX_IN_FLIGHT: int = 8
+ 
+     # ==================== Redis缓存配置（混合方案） ====================
+     REDIS_URL: str = "redis://localhost:6379/0"  # Redis连接字符串
+     CACHE_TTL: int = 300  # 缓存默认过期时间（秒，5分钟）
+     CACHE_ENABLED: bool = True  # 是否启用Redis缓存
+ 
++    # 关键入口限流；生产默认开启，测试通过 fixture 显式关闭。
++    RATE_LIMIT_ENABLED: bool = True
++    RATE_LIMIT_LOGIN_COUNT: int = 5
++    RATE_LIMIT_LOGIN_WINDOW_SECONDS: int = 300
++    RATE_LIMIT_REGISTER_COUNT: int = 3
++    RATE_LIMIT_REGISTER_WINDOW_SECONDS: int = 3600
++    RATE_LIMIT_RAG_COUNT: int = 20
++    RATE_LIMIT_RAG_WINDOW_SECONDS: int = 60
++    RATE_LIMIT_AGENT_COUNT: int = 10
++    RATE_LIMIT_AGENT_WINDOW_SECONDS: int = 60
++    RATE_LIMIT_AGENT_STREAM_COUNT: int = 5
++    RATE_LIMIT_AGENT_STREAM_WINDOW_SECONDS: int = 60
++    RATE_LIMIT_AGENT_BATCH_COUNT: int = 2
++    RATE_LIMIT_AGENT_BATCH_WINDOW_SECONDS: int = 60
++    RATE_LIMIT_TASK_COUNT: int = 10
++    RATE_LIMIT_TASK_WINDOW_SECONDS: int = 60
++    RATE_LIMIT_DOCUMENT_BATCH_COUNT: int = 2
++    RATE_LIMIT_DOCUMENT_BATCH_WINDOW_SECONDS: int = 60
++    RATE_LIMIT_TASK_RETRY_COUNT: int = 5
++    RATE_LIMIT_TASK_RETRY_WINDOW_SECONDS: int = 60
++    RATE_LIMIT_TASK_WAIT_COUNT: int = 5
++    RATE_LIMIT_TASK_WAIT_WINDOW_SECONDS: int = 60
++
+     # Agent 运行检查点：只保存可恢复的任务状态，不是长期知识记忆
+     AGENT_CHECKPOINT_ENABLED: bool = True
+     AGENT_CHECKPOINT_BACKEND: str = "file"  # file（开发/单进程）或 postgres（生产/多进程）
+@@ -96,7 +122,7 @@ class Settings(BaseSettings):
+     QUEUE_MAX_LENGTH: int = 10000  # 满队列拒绝新发布并由 publisher confirm 暴露错误
+     QUEUE_DLX_NAME: str = "meetingmind.dlx"
+     QUEUE_TASK_RETENTION_SECONDS: int = 86400  # Redis 中终态/查询状态保留 24 小时
+-    QUEUE_CLAIM_TTL_SECONDS: int = 3660  # 略长于单任务超时，防止并发重复消费
++    QUEUE_CLAIM_TTL_SECONDS: int = Field(default=30, ge=3)
+ 
+     # ==================== 向量化配置 ====================
+     EMBEDDING_MODEL: str = "BAAI/bge-m3"  # HuggingFace模型标识（用于远程下载）
+@@ -175,6 +201,7 @@ class Settings(BaseSettings):
+     # ==================== 并行执行配置 ====================
+     MAX_PARALLEL_WORKERS: int = 3  # 最大并行工作线程数
+     TASK_TIMEOUT_SECONDS: int = 60  # 单任务超时时间（秒）
++    PARALLEL_FAILURE_THRESHOLD: float = 0.3  # 波次累计失败率达到该值后停止后续任务
+ 
+     # ==================== 规划 Token 预算保护配置 ====================
+     PLAN_MAX_TASKS: int = 8  # 规划最大任务数（动态调整）
+@@ -206,6 +233,10 @@ class Settings(BaseSettings):
+ 
+     @model_validator(mode="after")
+     def validate_production_secrets(self):
++        if self.AGENT_HTTP_MAX_IN_FLIGHT < 1:
++            raise ValueError("AGENT_HTTP_MAX_IN_FLIGHT must be positive")
++        if not 0 < self.HEALTH_CHECK_TIMEOUT_SECONDS <= 30:
++            raise ValueError("HEALTH_CHECK_TIMEOUT_SECONDS 必须位于 (0, 30] 秒")
+         if self.AGENT_CHECKPOINT_BACKEND.lower() not in {"file", "postgres"}:
+             raise ValueError("AGENT_CHECKPOINT_BACKEND 只能是 file 或 postgres")
+         if min(
+@@ -239,6 +270,8 @@ class Settings(BaseSettings):
+         ):
+             raise ValueError("LLM_MODEL_CONTEXT_WINDOWS 必须映射模型名到正整数")
+         if self.APP_ENV.lower() == "production":
++            if not 0 < self.ACCESS_TOKEN_EXPIRE_MINUTES <= 60:
++                raise ValueError("Production access token lifetime must be 1–60 minutes")
+             insecure = {
+                 "meetingmind-secret-key-change-in-production",
+                 "meetingmind-dev-only-secret-change-before-production",
+diff --git a/backend/app/core/exceptions.py b/backend/app/core/exceptions.py
+index d8211c5..649a24b 100644
+--- a/backend/app/core/exceptions.py
++++ b/backend/app/core/exceptions.py
+@@ -14,6 +14,7 @@ from fastapi.responses import JSONResponse
+ from fastapi.exceptions import RequestValidationError
+ from starlette.exceptions import HTTPException as StarletteHTTPException
+ from app.core.logger import app_logger
++from app.core.middleware import current_request_id
+ 
+ 
+ class AppException(Exception):
+@@ -23,37 +24,63 @@ class AppException(Exception):
+         super().__init__(message)
+ 
+ 
++def _request_id(request: Request) -> str | None:
++    return getattr(request.state, "request_id", None) or current_request_id()
++
++
++def request_id_headers(request: Request, existing=None) -> dict[str, str]:
++    headers = dict(existing or {})
++    request_id = _request_id(request)
++    if request_id:
++        headers["X-Request-ID"] = request_id
++    return headers
++
++
+ async def app_exception_handler(request: Request, exc: AppException):
+-    app_logger.warning(f"AppException: {exc.message} | path={request.url.path}")
++    app_logger.warning(
++        f"AppException: {exc.message} | path={request.url.path} request_id={_request_id(request)}"
++    )
+     return JSONResponse(
+         status_code=exc.code,
+         content={"code": exc.code, "message": exc.message, "data": None},
++        headers=request_id_headers(request),
+     )
+ 
+ 
+ async def http_exception_handler(request: Request, exc: StarletteHTTPException):
+-    app_logger.warning(f"HTTPException {exc.status_code}: {exc.detail} | path={request.url.path}")
++    app_logger.warning(
++        f"HTTPException {exc.status_code}: {exc.detail} | "
++        f"path={request.url.path} request_id={_request_id(request)}"
++    )
+     return JSONResponse(
+         status_code=exc.status_code,
+         content={"code": exc.status_code, "message": str(exc.detail), "data": None},
++        headers=request_id_headers(request, exc.headers),
+     )
+ 
+ 
+ async def validation_exception_handler(request: Request, exc: RequestValidationError):
+     errors = exc.errors()
+     message = "; ".join([f"{e['loc'][-1]}: {e['msg']}" for e in errors])
+-    app_logger.warning(f"ValidationError: {message} | path={request.url.path}")
++    app_logger.warning(
++        f"ValidationError: {message} | path={request.url.path} request_id={_request_id(request)}"
++    )
+     return JSONResponse(
+         status_code=422,
+         content={"code": 422, "message": f"参数校验失败: {message}", "data": None},
++        headers=request_id_headers(request),
+     )
+ 
+ 
+ async def global_exception_handler(request: Request, exc: Exception):
+     import traceback
+     error_details = traceback.format_exc()
+-    app_logger.error(f"UnhandledException: {str(exc)} | path={request.url.path}\n{error_details}")
++    app_logger.error(
++        f"UnhandledException: {str(exc)} | path={request.url.path} "
++        f"request_id={_request_id(request)}\n{error_details}"
++    )
+     return JSONResponse(
+         status_code=500,
+         content={"code": 500, "message": "服务器内部错误", "data": None},
++        headers=request_id_headers(request),
+     )
+diff --git a/backend/app/core/middleware.py b/backend/app/core/middleware.py
+index c7c2e81..bbf35dd 100644
+--- a/backend/app/core/middleware.py
++++ b/backend/app/core/middleware.py
+@@ -1,26 +1,116 @@
+ """请求访问日志中间件"""
++from contextlib import contextmanager
++from contextvars import ContextVar
++import re
++import uuid
++
+ from starlette.middleware.base import BaseHTTPMiddleware
+ from starlette.requests import Request
+ from starlette.responses import Response
++from starlette.responses import JSONResponse
++from app.core.config import settings
+ from loguru import logger
+ import time
+ 
+ 
++_request_id_var: ContextVar[str | None] = ContextVar("request_id", default=None)
++_correlation_id_var: ContextVar[str | None] = ContextVar("correlation_id", default=None)
++_EXTERNAL_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
++
++
++class AgentConcurrencyMiddleware:
++    paths = {"/api/v1/agents/query", "/api/v1/agents/query-stream"}
++
++    def __init__(self, app):
++        self.app = app
++        self.in_flight = 0
++
++    async def __call__(self, scope, receive, send):
++        if scope["type"] != "http" or scope["method"] != "POST" or scope["path"] not in self.paths:
++            await self.app(scope, receive, send)
++            return
++        if self.in_flight >= settings.AGENT_HTTP_MAX_IN_FLIGHT:
++            response = JSONResponse(
++                {"code": 503, "message": "Agent is at capacity", "data": None},
++                status_code=503,
++                headers={"Retry-After": "1"},
++            )
++            await response(scope, receive, send)
++            return
++        self.in_flight += 1
++        try:
++            await self.app(scope, receive, send)
++        finally:
++            self.in_flight -= 1
++
++
++def route_template(request: Request) -> str:
++    route = getattr(request.scope.get("route"), "path", None)
++    if route:
++        return route
++    if request.url.path in AgentConcurrencyMiddleware.paths:
++        return request.url.path
++    return "unmatched"
++
++
++def current_request_id() -> str | None:
++    return _request_id_var.get()
++
++
++@contextmanager
++def bind_task_request_id(value):
++    """Carry a server-generated HTTP ID while processing a queue delivery."""
++    request_id = value if isinstance(value, str) and re.fullmatch(r"[0-9a-f]{32}", value) else None
++    marker = _request_id_var.set(request_id)
++    try:
++        yield request_id
++    finally:
++        _request_id_var.reset(marker)
++
++
++def current_correlation_id() -> str | None:
++    return _correlation_id_var.get()
++
++
+ class AccessLogMiddleware(BaseHTTPMiddleware):
+     """访问日志中间件"""
+ 
+     async def dispatch(self, request: Request, call_next) -> Response:
+-        start_time = time.time()
++        start_time = time.perf_counter()
++        request_id = uuid.uuid4().hex
++        external_id = request.headers.get("X-Request-ID", "")
++        correlation_id = external_id if _EXTERNAL_ID_PATTERN.fullmatch(external_id) else None
++        request.state.request_id = request_id
++        request.state.correlation_id = correlation_id
++        request_token = _request_id_var.set(request_id)
++        correlation_token = _correlation_id_var.set(correlation_id)
++        log_context = f"request_id={request_id}"
++        if correlation_id:
++            log_context += f" correlation_id={correlation_id}"
+         try:
+             response = await call_next(request)
+-            process_time = (time.time() - start_time) * 1000
++            process_time = (time.perf_counter() - start_time) * 1000
++            response.headers["X-Request-ID"] = request_id
+             logger.info(
+-                f"[RESPONSE] {request.method} {request.url.path} [{response.status_code}] {process_time:.2f}ms"
++                f"[RESPONSE] {request.method} {request.url.path} [{response.status_code}] "
++                f"{process_time:.2f}ms {log_context} route={route_template(request)}"
+             )
+             return response
+         except Exception as e:
+-            process_time = (time.time() - start_time) * 1000
++            process_time = (time.perf_counter() - start_time) * 1000
+             logger.error(
+-                f"[ERROR] {request.method} {request.url.path} [500] {process_time:.2f}ms - {e}"
++                f"[ERROR] {request.method} {request.url.path} [500] "
++                f"{process_time:.2f}ms {log_context} error_type={e.__class__.__name__} "
++                f"route={route_template(request)}"
+             )
+             raise
++        finally:
++            _correlation_id_var.reset(correlation_token)
++            _request_id_var.reset(request_token)
++
++
++__all__ = [
++    "AccessLogMiddleware",
++    "current_correlation_id",
++    "current_request_id",
++]
+diff --git a/backend/app/core/rabbitmq.py b/backend/app/core/rabbitmq.py
+index 4bf992f..e6c7c29 100644
+--- a/backend/app/core/rabbitmq.py
++++ b/backend/app/core/rabbitmq.py
+@@ -14,6 +14,7 @@ from aio_pika import DeliveryMode, ExchangeType, IncomingMessage, Message
+ from aio_pika.abc import AbstractChannel, AbstractRobustConnection
+ 
+ from app.core.config import settings
++from app.core.middleware import bind_task_request_id
+ 
+ logger = logging.getLogger(__name__)
+ 
+@@ -21,6 +22,10 @@ MessageCallback = Callable[[Dict[str, Any]], Awaitable[Any]]
+ FailureCallback = Callable[[Dict[str, Any], int, str, bool], Awaitable[None]]
+ 
+ 
++class TaskClaimDeferred(RuntimeError):
++    """Wait for another worker's claim without spending the processing retry budget."""
++
++
+ @dataclass
+ class QueueTopology:
+     main: aio_pika.Queue
+@@ -325,7 +330,19 @@ class RabbitMQManager:
+ 
+         retry_count = int((message.headers or {}).get("x-retry-count", 0))
+         try:
+-            await asyncio.wait_for(callback(body), timeout=self.task_timeout_seconds)
++            with bind_task_request_id(body.get("request_id")) as request_id:
++                logger.info("Task received queue=%s task_id=%s request_id=%s attempt=%s",
++                            queue_name, body.get("task_id"), request_id, retry_count + 1)
++                await asyncio.wait_for(callback(body), timeout=self.task_timeout_seconds)
++        except TaskClaimDeferred:
++            try:
++                await self._publish_retry(queue_name, body, dict(message.headers or {}))
++            except Exception:
++                await message.nack(requeue=True)
++                raise
++            await message.ack()
++            logger.info("Task deferred while claim is active queue=%s task_id=%s", queue_name, body["task_id"])
++            return
+         except Exception as exc:
+             error = f"{exc.__class__.__name__}: {exc}"
+             if retry_count < self.task_max_retries:
+@@ -348,9 +365,10 @@ class RabbitMQManager:
+                     failure_callback, body, next_retry, error, False
+                 )
+                 logger.warning(
+-                    "Task scheduled for retry queue=%s task_id=%s retry=%s/%s",
++                    "Task scheduled for retry queue=%s task_id=%s request_id=%s retry=%s/%s",
+                     queue_name,
+                     body.get("task_id"),
++                    request_id,
+                     next_retry,
+                     self.task_max_retries,
+                 )
+@@ -373,9 +391,10 @@ class RabbitMQManager:
+                 failure_callback, body, retry_count, error, True
+             )
+             logger.error(
+-                "Task moved to confirmed dead queue=%s task_id=%s attempts=%s",
++                "Task moved to confirmed dead queue=%s task_id=%s request_id=%s attempts=%s",
+                 queue_name,
+                 body.get("task_id"),
++                request_id,
+                 retry_count + 1,
+             )
+             return
+diff --git a/backend/app/core/security.py b/backend/app/core/security.py
+index c343d7b..82c2681 100644
+--- a/backend/app/core/security.py
++++ b/backend/app/core/security.py
+@@ -221,3 +221,12 @@ class AccessContext:
+             "allow_public": self.allow_public,
+             "can_write": self.can_write,
+         }
++
++
++def require_retrieval_access_context(
++    access_context: Optional[AccessContext],
++) -> AccessContext:
++    """拒绝缺少身份边界的检索请求。"""
++    if access_context is None:
++        raise AppException("缺少访问上下文，已拒绝检索", 403)
++    return access_context
+diff --git a/backend/app/main.py b/backend/app/main.py
+index 4f9355f..d64d0e0 100644
+--- a/backend/app/main.py
++++ b/backend/app/main.py
+@@ -1,6 +1,8 @@
+ from contextlib import asynccontextmanager
++from datetime import datetime, timezone
+ 
+ from fastapi import FastAPI
++from fastapi.responses import JSONResponse
+ from fastapi.middleware.cors import CORSMiddleware
+ from fastapi.exceptions import RequestValidationError
+ from starlette.exceptions import HTTPException as StarletteHTTPException
+@@ -15,10 +17,11 @@ from app.core.exceptions import (
+     global_exception_handler,
+ )
+ from app.db.database import init_db
+-from app.core.cache_init import init_all_caches, close_redis, redis_health
++from app.core.cache_init import init_all_caches, close_redis
+ from app.agents.checkpoint import initialize_checkpoint_store, close_checkpoint_store
+ from app.core.rabbitmq import close_rabbitmq
+-from app.core.middleware import AccessLogMiddleware
++from app.core.middleware import AccessLogMiddleware, AgentConcurrencyMiddleware
++from app.core.health import build_readiness_report
+ from app.api.v1.router import api_router
+ 
+ 
+@@ -38,7 +41,19 @@ async def lifespan(_app: FastAPI):
+         await close_rabbitmq()
+         await close_redis()
+ 
+-app = FastAPI(
++class MeetingMindAPI(FastAPI):
++    def build_middleware_stack(self):
++        return CORSMiddleware(
++            super().build_middleware_stack(),
++            allow_origins=settings.cors_origins_list,
++            allow_credentials=True,
++            allow_methods=["*"],
++            allow_headers=["*"],
++            expose_headers=["X-Request-ID"],
++        )
++
++
++app = MeetingMindAPI(
+     title=settings.APP_NAME,
+     description="会议文档 RAG 与安全工具 Agent API",
+     version="1.0.0",
+@@ -47,26 +62,52 @@ app = FastAPI(
+     lifespan=lifespan,
+ )
+ 
+-app.add_middleware(
+-    CORSMiddleware,
+-    allow_origins=settings.cors_origins_list,
+-    allow_credentials=True,
+-    allow_methods=["*"],
+-    allow_headers=["*"],
+-)
+-
++app.add_middleware(AgentConcurrencyMiddleware)
+ app.add_middleware(AccessLogMiddleware)
+ 
++if settings.METRICS_ENABLED:
++    from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
++    from starlette.responses import Response
++
++    from app.core.metrics import HttpMetricsMiddleware, registry
++
++    app.add_middleware(HttpMetricsMiddleware)
++
++    @app.get("/metrics", include_in_schema=False)
++    async def metrics():
++        return Response(generate_latest(registry), headers={"Content-Type": CONTENT_TYPE_LATEST})
++
+ app.add_exception_handler(AppException, app_exception_handler)
+ app.add_exception_handler(StarletteHTTPException, http_exception_handler)
+ app.add_exception_handler(RequestValidationError, validation_exception_handler)
+ app.add_exception_handler(Exception, global_exception_handler)
+ 
+ 
++@app.get("/live")
++async def live():
++    return {
++        "status": "ok",
++        "app": settings.APP_NAME,
++        "timestamp": datetime.now(timezone.utc).isoformat(),
++    }
++
++
++async def _readiness_response(*, compatibility: bool = False) -> JSONResponse:
++    ready, report = await build_readiness_report()
++    payload = {"app": settings.APP_NAME, **report}
++    if compatibility:
++        payload["compatibility_alias"] = "/ready"
++    return JSONResponse(status_code=200 if ready else 503, content=payload)
++
++
++@app.get("/ready")
++async def ready():
++    return await _readiness_response()
++
++
+ @app.get("/health")
+ async def health():
+-    redis_status = await redis_health()
+-    return {"status": "ok", "app": settings.APP_NAME, "redis": redis_status}
++    return await _readiness_response(compatibility=True)
+ 
+ 
+ app.include_router(api_router, prefix="/api/v1")
+diff --git a/backend/app/models/vector.py b/backend/app/models/vector.py
+index 574dd54..f8510f9 100644
+--- a/backend/app/models/vector.py
++++ b/backend/app/models/vector.py
+@@ -1,9 +1,37 @@
+-from sqlalchemy import Column, Integer, String, DateTime, Text, ForeignKey, Float
++import json
++
++from sqlalchemy import Column, Integer, String, DateTime, Text, ForeignKey, Float, cast, null, text
+ from sqlalchemy.dialects.postgresql import ARRAY
+ from sqlalchemy.sql import func
++from sqlalchemy.types import UserDefinedType
+ from app.db.database import Base
+ 
+ 
++class _PgVector(UserDefinedType):
++    cache_ok = True
++
++    def get_col_spec(self, **kwargs):
++        return "vector"
++
++
++async def embedding_column_type(db):
++    return await db.scalar(text(
++        "SELECT format_type(atttypid, atttypmod) FROM pg_attribute "
++        "WHERE attrelid = 'vector_chunks'::regclass AND attname = 'embedding_array'"
++    ))
++
++
++def embedding_column_value(embedding, column_type):
++    if column_type == "vector":
++        return cast(cast(json.dumps(embedding), Text), _PgVector())
++    if column_type and column_type.startswith("vector("):
++        dimensions = int(column_type[len("vector("):-1])
++        if len(embedding) != dimensions:
++            return null()
++        return cast(cast(json.dumps(embedding), Text), _PgVector())
++    return embedding
++
++
+ class VectorChunk(Base):
+     """向量知识库表（存储文本片段及其向量表示）"""
+     __tablename__ = "vector_chunks"
+diff --git a/backend/app/schemas/rag.py b/backend/app/schemas/rag.py
+index f165822..a242a45 100644
+--- a/backend/app/schemas/rag.py
++++ b/backend/app/schemas/rag.py
+@@ -46,6 +46,7 @@ class RAGResult(BaseModel):
+     answer: str
+     chunks: List[Dict[str, Any]] = Field(default_factory=list)
+     citations: List[Citation] = Field(default_factory=list)
++    answer_citations: List[Citation] = Field(default_factory=list)
+     count: int = 0
+     mode: str
+     query_type: str = "standard"
+diff --git a/backend/app/services/bm25_retriever.py b/backend/app/services/bm25_retriever.py
+index 3a435aa..57a596c 100644
+--- a/backend/app/services/bm25_retriever.py
++++ b/backend/app/services/bm25_retriever.py
+@@ -3,7 +3,7 @@ from typing import List, Dict, Optional, Any
+ from sqlalchemy import text
+ from app.db.database import AsyncSessionLocal
+ from app.core.logger import app_logger
+-from app.core.security import AccessContext
++from app.core.security import AccessContext, require_retrieval_access_context
+ 
+ 
+ class BM25Retriever:
+@@ -48,6 +48,8 @@ class BM25Retriever:
+         Returns:
+             检索结果列表，包含 doc_id, score, content, document_id, chunk_id
+         """
++        access_context = require_retrieval_access_context(access_context)
++
+         if not query or not query.strip():
+             return []
+         
+@@ -155,6 +157,7 @@ class BM25Retriever:
+         query: str,
+         document_ids: List[int],
+         top_k: int = 10,
++        access_context: Optional[AccessContext] = None,
+     ) -> List[Dict[str, Any]]:
+         """
+         在指定文档范围内执行 BM25 检索
+@@ -171,6 +174,7 @@ class BM25Retriever:
+             query=query,
+             document_ids=document_ids,
+             top_k=top_k,
++            access_context=access_context,
+         )
+     
+     async def get_document_count(self) -> int:
+diff --git a/backend/app/services/document_service.py b/backend/app/services/document_service.py
+index 2241293..bdd7ca7 100644
+--- a/backend/app/services/document_service.py
++++ b/backend/app/services/document_service.py
+@@ -209,16 +209,22 @@ class DocumentService:
+ 
+         # 生成向量
+         if content:
+-            try:
+-                app_logger.debug(f"开始生成向量: {filename}")
+-                await self._create_vector_chunks(doc.id, content, meeting_id=meeting_id, department=department)
+-                app_logger.debug(f"向量生成完成: {filename}")
+-            except Exception as e:
+-                app_logger.warning(f"向量生成失败（不影响文档上传）: {filename} -> {str(e)}")
++            await self._index_document(doc, content)
+ 
+         app_logger.debug(f"文件上传完成: {filename} -> ID: {doc.id}")
+         return doc
+ 
++    async def _index_document(self, doc: Document, content: str) -> None:
++        indexed = await self._create_vector_chunks(
++            doc.id, content, meeting_id=doc.meeting_id, department=doc.department,
++        )
++        await self.db.refresh(doc)
++        status = "parsed" if indexed else "index_failed"
++        if doc.status != status:
++            doc.status = status
++            await self.db.commit()
++            await self.db.refresh(doc)
++
+     async def _create_vector_chunks(
+         self,
+         document_id: int,
+@@ -226,7 +232,7 @@ class DocumentService:
+         meeting_id: Optional[int] = None,
+         department: Optional[str] = None,
+         source_metadata: Optional[Dict[str, Any]] = None,
+-    ) -> None:
++    ) -> bool:
+         """
+         为文档内容创建向量块
+ 
+@@ -244,10 +250,14 @@ class DocumentService:
+             )
+ 
+             if not chunks:
+-                return
++                return False
+ 
+             # 向量化
+             embeddings = self.embedding_service.encode_batch(chunks)
++            if len(embeddings) != len(chunks) or any(not embedding for embedding in embeddings):
++                raise ValueError("Incomplete document embeddings")
++            from app.models.vector import embedding_column_type, embedding_column_value
++            column_type = await embedding_column_type(self.db)
+ 
+             vector_chunks = []
+             for idx, (chunk_text, embedding) in enumerate(zip(chunks, embeddings)):
+@@ -267,7 +277,7 @@ class DocumentService:
+                     speaker_name=speaker_name,
+                     time_offset=time_offset,
+                     embedding=json.dumps(embedding),
+-                    embedding_array=embedding,
++                    embedding_array=embedding_column_value(embedding, column_type),
+                     embedding_model=(
+                         "fallback-word-frequency-v1"
+                         if self.embedding_service.use_fallback
+@@ -281,10 +291,13 @@ class DocumentService:
+             if vector_chunks:
+                 self.db.add_all(vector_chunks)
+                 await self.db.commit()
++            return bool(vector_chunks)
+ 
+         except Exception as e:
++            await self.db.rollback()
+             import logging
+             logging.error(f"Failed to create vector chunks for document {document_id}: {e}")
++            return False
+ 
+     async def _split_document_chunks(
+         self,
+@@ -490,7 +503,7 @@ class DocumentService:
+         await self._delete_vector_chunks(doc.id)
+         
+         # 重新生成向量
+-        await self._create_vector_chunks(doc.id, content, meeting_id=doc.meeting_id, department=doc.department)
++        await self._index_document(doc, content)
+         
+         return doc
+ 
+diff --git a/backend/app/services/embedding_service.py b/backend/app/services/embedding_service.py
+index eb4fd58..09df234 100644
+--- a/backend/app/services/embedding_service.py
++++ b/backend/app/services/embedding_service.py
+@@ -229,12 +229,14 @@ class EmbeddingService:
+                 else settings.EMBEDDING_MODEL_NAME
+             )
+             if hasattr(db, "execute"):
++                from app.models.vector import embedding_column_type, embedding_column_value
++                column_type = await embedding_column_type(db)
+                 await db.execute(
+                     update(VectorChunk)
+                     .where(VectorChunk.id == int(chunk_id))
+                     .values(
+                         embedding=json.dumps(embedding),
+-                        embedding_array=embedding,
++                        embedding_array=embedding_column_value(embedding, column_type),
+                         embedding_model=embedding_model,
+                     )
+                 )
+diff --git a/backend/app/services/enhanced_retrieval_fusion.py b/backend/app/services/enhanced_retrieval_fusion.py
+index 004ab1a..86bf350 100644
+--- a/backend/app/services/enhanced_retrieval_fusion.py
++++ b/backend/app/services/enhanced_retrieval_fusion.py
+@@ -9,6 +9,7 @@ from app.evaluation.retrieval_policy import RetrievalPolicy, load_policy, weight
+ 
+ from app.core.config import settings
+ from app.core.logger import app_logger
++from app.core.security import AccessContext
+ 
+ 
+ class EnhancedMultiRetrievalFusion:
+@@ -29,10 +30,13 @@ class EnhancedMultiRetrievalFusion:
+             self.vector_weight = policy.vector_weight
+ 
+         from app.services.bm25_retriever import get_bm25_retriever
++        self.bm25_retriever = get_bm25_retriever()
++
++    @property
++    def reranker(self):
+         from app.services.reranker import get_reranker
+ 
+-        self.bm25_retriever = get_bm25_retriever()
+-        self.reranker = get_reranker()
++        return get_reranker()
+ 
+     @staticmethod
+     def _normalized_score(result: Dict[str, Any], maximum: float) -> float:
+@@ -53,9 +57,14 @@ class EnhancedMultiRetrievalFusion:
+         bm25_results: Optional[List[Dict[str, Any]]] = None,
+         dense_results: Optional[List[Dict[str, Any]]] = None,
+         top_k: int = 10,
++        access_context: Optional[AccessContext] = None,
+     ) -> List[Dict[str, Any]]:
+         if bm25_results is None:
+-            bm25_results = await self.bm25_retriever.search(query, top_k=top_k * 2)
++            bm25_results = await self.bm25_retriever.search(
++                query,
++                top_k=top_k * 2,
++                access_context=access_context,
++            )
+         candidates = self._weighted_fusion(bm25_results, dense_results or [])
+         results = await self.rerank_candidates(query, candidates, top_k)
+         app_logger.debug(
+diff --git a/backend/app/services/llm_service.py b/backend/app/services/llm_service.py
+index a727fba..23423b7 100644
+--- a/backend/app/services/llm_service.py
++++ b/backend/app/services/llm_service.py
+@@ -7,6 +7,7 @@ from httpx import Timeout
+ from app.core.config import settings
+ from app.core.logger import app_logger
+ from app.services.context_assembler import ContextAssembler
++from app.services.llm_circuit import LLMCircuitBreaker
+ from app.services.token_budget_ledger import (
+     TokenBudgetExceeded,
+     TokenBudgetLedger,
+@@ -15,6 +16,7 @@ from app.services.token_budget_ledger import (
+ )
+ 
+ # LLM 限流重试配置
++_provider_circuits: dict[tuple[str, str], LLMCircuitBreaker] = {}
+ _LLM_MAX_RETRIES = 3
+ _LLM_RETRY_BASE_WAIT = 5  # 初始等待秒数，指数退避：5s, 10s, 20s
+ 
+@@ -66,6 +68,13 @@ class LLMService:
+             self.client = self._create_client(settings.LLM_API_KEY, settings.LLM_API_BASE)
+         return self.client
+ 
++    @staticmethod
++    def _provider_circuit(base_url: str) -> LLMCircuitBreaker:
++        key = (settings.LLM_PROVIDER, base_url.rstrip("/"))
++        if key not in _provider_circuits:
++            _provider_circuits[key] = LLMCircuitBreaker()
++        return _provider_circuits[key]
++
+     @staticmethod
+     def _usage_tokens(response: Any) -> tuple[Optional[int], Optional[int]]:
+         usage = getattr(response, "usage", None)
+@@ -177,7 +186,8 @@ class LLMService:
+                 self._fail_budget(ledger, decision_id, error)
+                 raise
+             try:
+-                response = await temp_client.chat.completions.create(
++                response = await self._provider_circuit(api_base or settings.LLM_API_BASE).call(
++                    temp_client.chat.completions.create,
+                     model=selected_model,
+                     messages=messages,
+                     temperature=temperature if temperature is not None else settings.LLM_TEMPERATURE,
+@@ -198,7 +208,8 @@ class LLMService:
+         last_error = None
+         for attempt in range(_LLM_MAX_RETRIES):
+             try:
+-                response = await self._get_client().chat.completions.create(
++                response = await self._provider_circuit(settings.LLM_API_BASE).call(
++                    self._get_client().chat.completions.create,
+                     model=selected_model,
+                     messages=messages,
+                     temperature=temperature if temperature is not None else settings.LLM_TEMPERATURE,
+@@ -307,7 +318,9 @@ class LLMService:
+ 参考信息：
+ {context_text}
+ 
+-请基于以上参考信息回答用户的问题。"""
++请基于以上参考信息回答用户的问题。引用时使用独立的数字方括号，
++例如 ref:retrieval:0 对应 [1]，ref:retrieval:1 对应 [2]。
++只能引用上方实际出现的 ref，不要为缺失的证据编造编号。"""
+ 
+         messages = [
+             {"role": "system", "content": system_prompt},
+diff --git a/backend/app/services/parallel_executor.py b/backend/app/services/parallel_executor.py
+index 9301f99..2577954 100644
+--- a/backend/app/services/parallel_executor.py
++++ b/backend/app/services/parallel_executor.py
+@@ -23,6 +23,7 @@ class ExecutionResult:
+     all_failed: bool = False
+     partial_failure: bool = False
+     failure_rate: float = 0.0
++    stopped_by_failure_threshold: bool = False
+ 
+ 
+ class ParallelExecutor:
+@@ -89,6 +90,22 @@ class ParallelExecutor:
+                     execute_fn, state, ready_tasks, all_tasks, result, wave_idx
+                 )
+ 
++            attempted = result.completed + result.failed
++            wave_failure_rate = result.failed / attempted if attempted else 0.0
++            if result.failed > 0 and wave_failure_rate >= self._failure_threshold:
++                result.stopped_by_failure_threshold = True
++                for task in tasks.values():
++                    if task.get("status") == "pending":
++                        task["status"] = "skipped"
++                        task["error"] = "execution_stopped_failure_threshold"
++                        result.skipped += 1
++                app_logger.warning(
++                    "[ParallelExecutor] 累计失败率 %.1f%% 达到阈值 %.1f%%，停止后续波次",
++                    wave_failure_rate * 100,
++                    self._failure_threshold * 100,
++                )
++                break
++
+         # Phase 4: 完整性检查
+         result.all_failed = result.completed == 0 and result.total > 0
+         result.failure_rate = result.failed / result.total if result.total > 0 else 0.0
+@@ -246,5 +263,6 @@ def get_parallel_executor() -> ParallelExecutor:
+         _executor_instance = ParallelExecutor(
+             max_workers=getattr(settings, "MAX_PARALLEL_WORKERS", 3),
+             task_timeout=getattr(settings, "TASK_TIMEOUT_SECONDS", 60),
++            failure_threshold=getattr(settings, "PARALLEL_FAILURE_THRESHOLD", 0.3),
+         )
+     return _executor_instance
+diff --git a/backend/app/services/rag_service.py b/backend/app/services/rag_service.py
+index a1f335c..903997c 100644
+--- a/backend/app/services/rag_service.py
++++ b/backend/app/services/rag_service.py
+@@ -1,4 +1,5 @@
+ """RAG 服务：方案 A（PostgreSQL BM25 + Milvus Dense + Reranker）。"""
++import re
+ import time
+ from typing import Any, List, Optional, Dict
+ from app.services.vector_search_service import VectorSearchService
+@@ -24,6 +25,10 @@ class RAGService:
+             return "pgvector"
+         return "lightweight"
+ 
++    @staticmethod
++    def _answer_references(answer: str) -> list[str]:
++        return list(dict.fromkeys(re.findall(r"\[[0-9]+\]", answer)))
++
+     @staticmethod
+     def _build_citations(results: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+         """从最终排序后的片段生成稳定、可追溯的引用。"""
+@@ -111,7 +116,8 @@ class RAGService:
+         retrieval_latency_ms = (time.perf_counter() - started_at) * 1000
+ 
+         # 4. 提取文本片段
+-        chunks = [r["chunk_text"] for r in merged_results if r.get("chunk_text")]
++        merged_results = [r for r in merged_results if r.get("chunk_text") or r.get("content")]
++        chunks = [r.get("chunk_text") or r["content"] for r in merged_results]
+         citations = self._build_citations(merged_results)
+ 
+         # 5. 如果没有检索到结果
+@@ -145,12 +151,24 @@ class RAGService:
+ 
+         # 6. LLM 生成回答
+         generation_started_at = time.perf_counter()
++        references = [item["citation_id"] for item in citations[:3]]
++        invalid_references = False
+         if use_llm:
+             try:
+                 answer = await self.llm_service.generate_answer(
+                     question=question,
+                     context=chunks,
+                 )
++                manifest = getattr(self.llm_service, "last_context_manifest", None)
++                included = {
++                    item["content_ref"] for item in manifest.get("included", [])
++                } if isinstance(manifest, dict) else set()
++                allowed_references = {
++                    item["citation_id"] for index, item in enumerate(citations)
++                    if f"retrieval:{index}" in included
++                }
++                references = self._answer_references(answer)
++                invalid_references = any(reference not in allowed_references for reference in references)
+             except Exception as e:
+                 app_logger.error(f"LLM 生成失败: {e}")
+                 degradation_reasons.append("llm_generation_failed")
+@@ -162,12 +180,21 @@ class RAGService:
+             answer = "以下是检索到的相关内容：\n\n" + "\n\n".join(
+                 [f"[{i+1}] {c}" for i, c in enumerate(chunks[:3])]
+             )
++        if invalid_references:
++            degradation_reasons.append("invalid_answer_citations")
++            degradation_actions.append("returned_ranked_retrieval_excerpts")
++            answer = "回答中的引用无法核对。以下是检索到的相关片段：\n\n" + "\n\n".join(
++                f"{item['citation_id']} {chunk}" for item, chunk in zip(citations[:3], chunks[:3])
++            )
++            references = [item["citation_id"] for item in citations[:3]]
++        citations_by_id = {item["citation_id"]: item for item in citations}
+         generation_latency_ms = (time.perf_counter() - generation_started_at) * 1000
+ 
+         result = {
+             "answer": answer,
+             "chunks": merged_results,
+             "citations": citations,
++            "answer_citations": [citations_by_id[reference] for reference in references],
+             "count": len(merged_results),
+             "mode": self._retrieval_mode(),
+             "query_type": "standard",
+diff --git a/backend/app/services/task_queue.py b/backend/app/services/task_queue.py
+index f20bf80..9c021a6 100644
+--- a/backend/app/services/task_queue.py
++++ b/backend/app/services/task_queue.py
+@@ -12,6 +12,7 @@ from typing import Any, Dict, List, Optional
+ 
+ from app.core.cache_init import get_redis
+ from app.core.config import settings
++from app.core.middleware import current_request_id
+ from app.core.rabbitmq import rabbitmq_manager
+ 
+ logger = logging.getLogger(__name__)
+@@ -52,6 +53,7 @@ class TaskInfo:
+     error_category: Optional[str] = None
+     published_at: Optional[str] = None
+     payload: Optional[Dict[str, Any]] = None
++    request_id: Optional[str] = None
+ 
+ 
+ TERMINAL_STATUSES = {
+@@ -138,6 +140,7 @@ class TaskQueueService:
+             idempotency_key=idempotency_key,
+             max_attempts=settings.QUEUE_MAX_RETRIES + 1,
+             payload=payload,
++            request_id=current_request_id(),
+         )
+         redis = await self._get_redis()
+         await self._save_task(task)
+@@ -171,6 +174,7 @@ class TaskQueueService:
+             "metadata": metadata or {},
+             "user_id": user_id,
+             "created_at": now,
++            "request_id": task.request_id,
+         }
+         # 必须在 publish 前保存发布意图。Broker confirm 返回后消费者可能已经
+         # 完成任务；此时再写入当前这个旧的 pending 对象会把 completed 覆盖掉。
+@@ -197,10 +201,10 @@ class TaskQueueService:
+             task.published_at = None
+             task.updated_at = datetime.now().isoformat()
+             await self._save_task(task)
+-            logger.error("Task publish failed task_id=%s: %s", task_id, exc)
++            logger.error("Task publish failed task_id=%s request_id=%s: %s", task_id, task.request_id, exc)
+             return task
+ 
+-        logger.info("Task published task_id=%s type=%s", task_id, task_type.value)
++        logger.info("Task published task_id=%s request_id=%s type=%s", task_id, task.request_id, task_type.value)
+         return await self.get_task_status(task_id) or task
+ 
+     async def republish_task(
+@@ -232,6 +236,7 @@ class TaskQueueService:
+             "metadata": task.metadata or {},
+             "user_id": task.user_id,
+             "created_at": task.created_at,
++            "request_id": task.request_id,
+         }
+         task.status = TaskStatus.PENDING.value
+         task.error = None
+@@ -259,7 +264,9 @@ class TaskQueueService:
+             task.published_at = None
+             task.updated_at = datetime.now().isoformat()
+             await self._save_task(task)
++            logger.error("Task republish failed task_id=%s request_id=%s", task.task_id, task.request_id)
+             return task
++        logger.info("Task republished task_id=%s request_id=%s", task.task_id, task.request_id)
+         return await self.get_task_status(task.task_id) or task
+ 
+     async def get_task_status(
+@@ -388,14 +395,21 @@ class TaskQueueService:
+         await self._save_task(latest)
+         return f"claimed:{worker_id}"
+ 
++    async def renew_claim(self, task_id: str, worker_id: str) -> bool:
++        redis = await self._get_redis()
++        return bool(await redis.eval(
++            "if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end "
++            "return redis.call('EXPIRE', KEYS[1], ARGV[2])",
++            1, self._get_claim_key(task_id), worker_id, settings.QUEUE_CLAIM_TTL_SECONDS,
++        ))
++
+     async def release_claim(self, task_id: str, worker_id: str) -> None:
+         redis = await self._get_redis()
+-        key = self._get_claim_key(task_id)
+-        current = await redis.get(key)
+-        if isinstance(current, bytes):
+-            current = current.decode("utf-8")
+-        if current == worker_id:
+-            await redis.delete(key)
++        await redis.eval(
++            "if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end "
++            "return redis.call('DEL', KEYS[1])",
++            1, self._get_claim_key(task_id), worker_id,
++        )
+ 
+     async def record_delivery_failure(
+         self,
+diff --git a/backend/app/services/vector_search_service.py b/backend/app/services/vector_search_service.py
+index db33b4d..ff5af34 100644
+--- a/backend/app/services/vector_search_service.py
++++ b/backend/app/services/vector_search_service.py
+@@ -15,7 +15,7 @@ from app.models.vector import VectorChunk
+ from app.models.document import Document
+ from app.core.config import settings
+ from app.core.logger import app_logger
+-from app.core.security import AccessContext
++from app.core.security import AccessContext, require_retrieval_access_context
+ from app.core.cache import cache_get, cache_set
+ from app.services.vector_cache_manager import get_cached_result as _get_cached_result, set_cached_result as _set_cached_result
+ 
+@@ -37,6 +37,9 @@ class VectorCacheManager:
+         if access_context:
+             filters['acl'] = access_context.cache_scope()
+         
++        if 'retrieval_mode' in kwargs:
++            filters['retrieval_mode'] = kwargs['retrieval_mode']
++            filters['similarity_threshold'] = kwargs['similarity_threshold']
+         top_k = kwargs.get('top_k', 10)
+         return await _get_cached_result(query, top_k=top_k, filters=filters or None)
+     
+@@ -54,6 +57,9 @@ class VectorCacheManager:
+         if access_context:
+             filters['acl'] = access_context.cache_scope()
+         
++        if 'retrieval_mode' in kwargs:
++            filters['retrieval_mode'] = kwargs['retrieval_mode']
++            filters['similarity_threshold'] = kwargs['similarity_threshold']
+         top_k = kwargs.get('top_k', 10)
+         await _set_cached_result(query, results, top_k=top_k, filters=filters or None)
+ 
+@@ -100,6 +106,9 @@ class VectorSearchService:
+     
+     async def check_milvus_support(self) -> bool:
+         """检查 Milvus 是否可用"""
++        if not settings.MILVUS_URI.strip():
++            self.use_milvus = False
++            return False
+         try:
+             from app.services.vector_store_milvus import get_milvus_vector_store
+             
+@@ -150,12 +159,16 @@ class VectorSearchService:
+         Returns:
+             检索结果列表（完整的 chunk 信息）
+         """
++        access_context = require_retrieval_access_context(access_context)
++
+         # 1. 尝试精确缓存（仅高频简单查询）
+-        cached_result = await VectorCacheManager.get_cached_result(
+-            query_text, top_k=top_k, meeting_id=meeting_id, 
+-            document_ids=document_ids, department=department,
+-            access_context=access_context,
++        cache_scope = dict(
++            top_k=top_k, meeting_id=meeting_id, document_ids=document_ids,
++            department=department, access_context=access_context,
++            retrieval_mode=("milvus" if self.use_milvus else "pgvector" if self.use_pgvector else "lightweight"),
++            similarity_threshold=similarity_threshold,
+         )
++        cached_result = await VectorCacheManager.get_cached_result(query_text, **cache_scope)
+         if cached_result is not None:
+             # 缓存只保存 ID/分数；每次命中仍回 PostgreSQL 做存活和 ACL 校验。
+             cached_ids = [item.get("chunk_id") for item in cached_result if item.get("chunk_id")]
+@@ -235,12 +248,8 @@ class VectorSearchService:
+                 final_results = final_results[:top_k]
+                 
+                 # 缓存（仅适合缓存的简单查询）
+-                await VectorCacheManager.set_cached_result(
+-                    query_text, final_results,
+-                    top_k=top_k, meeting_id=meeting_id,
+-                    document_ids=document_ids, department=department,
+-                    access_context=access_context,
+-                )
++                if final_results:
++                    await VectorCacheManager.set_cached_result(query_text, final_results, **cache_scope)
+                 
+                 app_logger.info(
+                     f"[VectorSearch] Milvus 检索完成: "
+@@ -253,11 +262,15 @@ class VectorSearchService:
+                 app_logger.warning(f"[VectorSearch] Milvus 检索失败，回退到 PG: {milvus_e}")
+         
+         # 3. 回退：PG 向量检索或轻量模式
+-        return await self._search_fallback(
+-            query_text, top_k, document_ids, meeting_id, 
++        results = await self._search_fallback(
++            query_text, top_k, document_ids, meeting_id,
+             department, similarity_threshold, access_context
+         )
+-    
++        if results and not self.use_milvus:
++            await VectorCacheManager.set_cached_result(query_text, results, **cache_scope)
++        return results
++
++
+     async def _milvus_retrieve_ids(
+         self,
+         query_text: str,
+@@ -337,8 +350,18 @@ class VectorSearchService:
+         if not chunk_ids:
+             return []
+         
+-        # 构建查询：用 chunk_ids 做精确过滤
+-        query = select(VectorChunk).where(VectorChunk.id.in_(chunk_ids))
++        # 回查只读取返回所需字段，避免加载旧库中类型可能不同的向量列。
++        query = select(
++            VectorChunk.id,
++            VectorChunk.document_id,
++            VectorChunk.meeting_id,
++            VectorChunk.chunk_text,
++            VectorChunk.chunk_index,
++            VectorChunk.speaker_name,
++            VectorChunk.time_offset,
++            VectorChunk.department,
++            VectorChunk.metadata_json,
++        ).where(VectorChunk.id.in_(chunk_ids))
+         query = self._apply_live_document_filters(query, access_context)
+         
+         # 添加额外过滤条件
+@@ -354,7 +377,7 @@ class VectorSearchService:
+             query = query.where(and_(*conditions))
+         
+         result = await self.db.execute(query)
+-        chunks = result.scalars().all()
++        chunks = result.all()
+         
+         # 转换为字典
+         chunk_list = []
+@@ -501,6 +524,8 @@ class VectorSearchService:
+         Returns:
+             检索结果列表
+         """
++        access_context = require_retrieval_access_context(access_context)
++
+         if self.use_pgvector:
+             return await self._search_pgvector(
+                 query_vector=query_vector,
+@@ -708,6 +733,8 @@ class VectorSearchService:
+         access_context: Optional["AccessContext"] = None,
+     ) -> List[dict]:
+         """获取文档的所有向量块（按 chunk_index 顺序，不做相似度过滤）"""
++        access_context = require_retrieval_access_context(access_context)
++
+         try:
+             query = select(
+                     VectorChunk.id,
+@@ -771,6 +798,8 @@ class VectorSearchService:
+         Returns:
+             检索结果列表
+         """
++        access_context = require_retrieval_access_context(access_context)
++
+         from app.services.enhanced_retrieval_fusion import get_enhanced_retrieval_fusion
+         
+         current_strategy = "A"
+diff --git a/backend/app/services/vector_store_milvus.py b/backend/app/services/vector_store_milvus.py
+index 2cdd5d1..33b6a2a 100644
+--- a/backend/app/services/vector_store_milvus.py
++++ b/backend/app/services/vector_store_milvus.py
+@@ -2,12 +2,11 @@
+ import json
+ import logging
+ import os
+-from typing import List, Dict, Any
++from typing import List, Dict, Any, Optional
+ from pymilvus import (
+     MilvusClient,
+     DataType,
+ )
+-from pymilvus.model.hybrid import BGEM3EmbeddingFunction
+ from app.core.config import settings
+ from app.core.logger import app_logger
+ 
+@@ -16,28 +15,32 @@ logger = logging.getLogger(__name__)
+ 
+ class MilvusVectorStore:
+     def __init__(self):
++        model_path = settings.LOCAL_EMBEDDING_MODEL_PATH
++        if not os.path.isdir(model_path):
++            raise FileNotFoundError("Milvus requires a local BGE-M3 model")
+         self.client = MilvusClient(
+             uri=settings.MILVUS_URI,
+             token=settings.MILVUS_TOKEN if hasattr(settings, 'MILVUS_TOKEN') else None,
++            timeout=3.0,
+         )
+-        model_path = settings.LOCAL_EMBEDDING_MODEL_PATH
+-        if not os.path.isdir(model_path):
+-            raise FileNotFoundError(
+-                f"Milvus BGE-M3 本地模型不存在: {model_path}；已禁止从模型源下载。"
+-            )
+-        self.embedding_fn = BGEM3EmbeddingFunction(
+-            model_name=model_path,
+-            use_fp16=settings.USE_FP16 if hasattr(settings, 'USE_FP16') else False,
+-            device="cuda" if hasattr(settings, 'USE_GPU') and settings.USE_GPU else "cpu",
+-        )
+-        self.dense_dim = self.embedding_fn.dim["dense"]
+-        self.collection_name = settings.VECTOR_COLLECTION_NAME
++        try:
++            from pymilvus.model.hybrid import BGEM3EmbeddingFunction
+ 
+-        self._init_collection()
++            self.embedding_fn = BGEM3EmbeddingFunction(
++                model_name=model_path,
++                use_fp16=settings.USE_FP16 if hasattr(settings, 'USE_FP16') else False,
++                device="cuda" if hasattr(settings, 'USE_GPU') and settings.USE_GPU else "cpu",
++            )
++            self.dense_dim = self.embedding_fn.dim["dense"]
++            self.collection_name = settings.VECTOR_COLLECTION_NAME
++            self._init_collection()
++        except Exception:
++            self.client.close()
++            raise
+ 
+     def _init_collection(self):
+         """初始化Milvus集合"""
+-        if not self.client.has_collection(self.collection_name):
++        if not self.client.has_collection(self.collection_name, timeout=3.0):
+             schema = self.client.create_schema(
+                 auto_id=True,
+                 enable_dynamic_field=True,
+@@ -93,10 +96,11 @@ class MilvusVectorStore:
+                 schema=schema,
+                 index_params=index_params,
+                 enable_dynamic_field=True,
++                timeout=3.0,
+             )
+             app_logger.info(f"✅ Milvus集合创建成功: {self.collection_name}")
+         else:
+-            self.client.load_collection(self.collection_name)
++            self.client.load_collection(self.collection_name, timeout=3.0)
+             app_logger.info(f"✅ Milvus集合已加载: {self.collection_name}")
+ 
+     async def add_documents(self, documents: List[Dict[str, Any]]) -> int:
+@@ -169,6 +173,7 @@ class MilvusVectorStore:
+             limit=top_k,
+             filter=filter_expr,
+             output_fields=["content", "document_id", "chunk_id", "metadata", "meeting_id", "department"],
++            timeout=3.0,
+         )
+ 
+         search_results = []
+@@ -213,7 +218,7 @@ class MilvusVectorStore:
+ 
+     async def get_document_count(self) -> int:
+         """获取文档数量"""
+-        return self.client.get_collection_stats(self.collection_name).get("row_count", 0)
++        return self.client.get_collection_stats(self.collection_name, timeout=3.0).get("row_count", 0)
+ 
+     async def update_document(self, document_id: str, content: str, metadata: Dict[str, Any]) -> bool:
+         """更新文档"""
+@@ -245,8 +250,8 @@ def get_milvus_vector_store() -> Optional['MilvusVectorStore']:
+     if _milvus_vector_store is None:
+         try:
+             _milvus_vector_store = MilvusVectorStore()
+-            app_logger.info("✅ Milvus向量存储初始化成功")
++            app_logger.info("Milvus vector store initialized")
+         except Exception as e:
+-            app_logger.warning(f"❌ Milvus向量存储初始化失败: {e}")
++            app_logger.warning(f"Milvus vector store unavailable: {type(e).__name__}")
+             _milvus_vector_store = None
+     return _milvus_vector_store
+diff --git a/backend/app/workers/document_worker.py b/backend/app/workers/document_worker.py
+index 998ea2c..92496a8 100644
+--- a/backend/app/workers/document_worker.py
++++ b/backend/app/workers/document_worker.py
+@@ -1,9 +1,10 @@
+ """文档处理Worker - 消费消息队列中的任务"""
++import asyncio
+ import logging
+ import hashlib
+ from typing import Dict, Any
+ 
+-from app.core.rabbitmq import rabbitmq_manager
++from app.core.rabbitmq import TaskClaimDeferred, rabbitmq_manager
+ from app.core.config import settings
+ from app.services.task_queue import (
+     task_queue_service,
+@@ -63,6 +64,11 @@ class DocumentWorker:
+                         await doc_service.update_content(document_id, parsed.content)
+                 # 只取块 ID；不要加载 embedding_array/pgvector 自定义类型。
+                 chunk_ids = await doc_service.get_vector_chunk_ids(document_id)
++                if doc.content and not chunk_ids:
++                    doc = await doc_service.update_content(document_id, doc.content)
++                    chunk_ids = await doc_service.get_vector_chunk_ids(document_id)
++                    if not chunk_ids:
++                        raise RuntimeError("Document content could not be indexed")
+ 
+             await task_queue_service.update_task_status(
+                 task_id,
+@@ -222,11 +228,30 @@ async def _run_claimed_task(message_body: Dict[str, Any], processor) -> Any:
+     if claim == "missing":
+         raise ValueError(f"Task status missing: {task_id}")
+     if claim == "busy":
+-        raise RuntimeError(f"Task already claimed: {task_id}")
++        raise TaskClaimDeferred(f"Task already claimed: {task_id}")
+     worker_id = claim.split(":", 1)[1]
++    async def renew_until_cancelled():
++        interval = min(10, settings.QUEUE_CLAIM_TTL_SECONDS / 3)
++        while True:
++            await asyncio.sleep(interval)
++            try:
++                owned = await task_queue_service.renew_claim(task_id, worker_id)
++            except Exception as exc:
++                raise TaskClaimDeferred(f"Cannot renew claim: {task_id}") from exc
++            if not owned:
++                raise TaskClaimDeferred(f"Lost claim: {task_id}")
++
++    processing = asyncio.create_task(processor(task_id, message_body.get("payload", {})))
++    renewal = asyncio.create_task(renew_until_cancelled())
+     try:
+-        return await processor(task_id, message_body.get("payload", {}))
++        done, _ = await asyncio.wait((processing, renewal), return_when=asyncio.FIRST_COMPLETED)
++        if renewal in done:
++            await renewal
++        return await processing
+     finally:
++        for task in (processing, renewal):
++            task.cancel()
++        await asyncio.gather(processing, renewal, return_exceptions=True)
+         await task_queue_service.release_claim(task_id, worker_id)
+ 
+ 
+diff --git a/backend/requirements-core.txt b/backend/requirements-core.txt
+index 5c55941..a34f8de 100644
+--- a/backend/requirements-core.txt
++++ b/backend/requirements-core.txt
+@@ -31,3 +31,4 @@ numpy>=1.24.3
+ pytest==8.3.3
+ pytest-asyncio==0.23.6
+ pytest-cov==5.0.0
++prometheus-client==0.21.1
+diff --git a/backend/requirements-runtime.lock b/backend/requirements-runtime.lock
+index 2f4691d..a3cba00 100644
+--- a/backend/requirements-runtime.lock
++++ b/backend/requirements-runtime.lock
+@@ -91,3 +91,4 @@ watchfiles==1.2.0
+ websockets==17.0.1
+ Werkzeug==3.1.8
+ yarl==1.24.5
++prometheus-client==0.21.1
+diff --git a/backend/requirements-runtime.txt b/backend/requirements-runtime.txt
+index 235a1d3..6abf3d8 100644
+--- a/backend/requirements-runtime.txt
++++ b/backend/requirements-runtime.txt
+@@ -29,3 +29,4 @@ pdfplumber==0.11.4
+ pypdf==5.1.0
+ python-docx==1.1.2
+ openpyxl==3.1.5
++prometheus-client==0.21.1
+diff --git a/backend/tests/conftest.py b/backend/tests/conftest.py
+index b017a34..f9547ae 100644
+--- a/backend/tests/conftest.py
++++ b/backend/tests/conftest.py
+@@ -4,6 +4,13 @@ import pytest
+ from unittest.mock import AsyncMock, MagicMock
+ from app.services.llm_service import LLMService
+ from app.services.vector_search_service import VectorSearchService
++from app.core.config import settings
++
++
++@pytest.fixture(autouse=True)
++def disable_rate_limits_for_offline_tests(monkeypatch):
++    """普通离线测试不依赖 Redis；限流契约测试会显式重新开启。"""
++    monkeypatch.setattr(settings, "RATE_LIMIT_ENABLED", False)
+ 
+ 
+ class InMemoryRedis:
+@@ -24,6 +31,16 @@ class InMemoryRedis:
+     async def delete(self, key):
+         return int(self.data.pop(key, None) is not None)
+ 
++    async def eval(self, script, key_count, key, owner, *args):
++        assert key_count == 1
++        if await self.get(key) != owner:
++            return 0
++        if "EXPIRE" in script:
++            return 1
++        if "DEL" in script:
++            return await self.delete(key)
++        raise AssertionError("Unsupported Redis script")
++
+     async def scan_iter(self, match="*", count=None):
+         for key in list(self.data):
+             if fnmatch.fnmatch(key, match):
+diff --git a/backend/tests/contracts/test_hitl_resume_contract.py b/backend/tests/contracts/test_hitl_resume_contract.py
+index a12d589..c0b094f 100644
+--- a/backend/tests/contracts/test_hitl_resume_contract.py
++++ b/backend/tests/contracts/test_hitl_resume_contract.py
+@@ -37,6 +37,32 @@ class _FakeHitl:
+         return {"claim_token": "t"}
+ 
+ 
++@pytest.mark.asyncio
++async def test_approved_tool_cannot_resume_after_write_permission_is_revoked(monkeypatch):
++    service = AgentService.__new__(AgentService)
++    service.resume_access_scope = None
++    service.hitl_service = _FakeHitl(_snapshot())
++    service.hitl_service.get_request_status = AsyncMock(return_value={
++        "status": "approved", "run_status": "pending",
++        "details": {"thread_id": "1:s:c", "agent_run_id": "run-1"},
++    })
++    service.hitl_service.claim_request = AsyncMock()
++    nodes = MagicMock()
++    log = MagicMock()
++    monkeypatch.setattr(agent_service_module, "AgentNodes", nodes)
++    monkeypatch.setattr(agent_service_module, "app_logger", log)
++
++    result = await service.resume_confirmation(
++        "req-1", user_id=1, access_scope={"user_id": 1, "can_write": False},
++    )
++
++    assert result["success"] is False
++    assert result["mode"] == "checkpoint_write_denied"
++    service.hitl_service.claim_request.assert_not_awaited()
++    nodes.assert_not_called()
++    assert "reason=write_permission_revoked" in log.warning.call_args.args[0]
++
++
+ @pytest.mark.asyncio
+ async def test_resume_re_retrieves_evidence_under_current_access_scope(monkeypatch):
+     service = AgentService.__new__(AgentService)
+diff --git a/backend/tests/contracts/test_memory_budget_control_contract.py b/backend/tests/contracts/test_memory_budget_control_contract.py
+index a359e5b..bff1820 100644
+--- a/backend/tests/contracts/test_memory_budget_control_contract.py
++++ b/backend/tests/contracts/test_memory_budget_control_contract.py
+@@ -1,6 +1,9 @@
+ """固定长会话对照所依赖的组装器裁剪顺序；无需启动服务。"""
+ 
+ from app.services.context_assembler import ContextAssembler
++from app.agents.memory import MemoryManager
++from app.agents.state import create_initial_state
++from app.services.input_preprocessor import InputPreprocessor
+ 
+ 
+ def test_context_budget_keeps_tool_evidence_then_retrieval_then_relevant_memory():
+@@ -31,3 +34,30 @@ def test_context_budget_keeps_tool_evidence_then_retrieval_then_relevant_memory(
+     ]
+     assert "档案搬迁安排在周五" in result.text
+     assert "先征集负责人" not in result.text
++
++
++def test_task_switch_keeps_constraints_out_of_the_other_tasks_prompt():
++    memory = MemoryManager()
++    prepare = InputPreprocessor()
++    assembler = ContextAssembler()
++
++    def assemble(question, task_id):
++        namespace = memory.resolve_task_namespace(question, task_id=task_id, meeting_id=7)
++        state = create_initial_state(question, meeting_id=7)
++        state.update(user_id=1, thread_id="1:session:conversation", task_id=task_id,
++                     task_namespace=namespace)
++        state["raw_context"] = memory.get_context_items_for_query(question, namespace=namespace)
++        state["input_envelope"] = prepare.build_envelope(state)
++        return namespace, assembler.assemble_state(state).text
++
++    first = "采购设备，预算不超过8000元，禁止选择甲牌。"
++    first_namespace, _ = assemble(first, "purchase")
++    memory.add_exchange(first, "采购记录编号 PURCHASE-01。", namespace=first_namespace)
++
++    other_namespace, other = assemble("安排测试，预算不超过5000元，不要调用外部API。", "test")
++    assert first_namespace != other_namespace
++    assert "5000" in other and "不要调用外部API" in other
++    assert "8000" not in other and "甲牌" not in other and "PURCHASE-01" not in other
++
++    _, follow_up = assemble("采购方案再说一遍", "purchase")
++    assert "8000" in follow_up and "甲牌" in follow_up
+diff --git a/backend/tests/contracts/test_rag_mainline_contract.py b/backend/tests/contracts/test_rag_mainline_contract.py
+index 7469a5e..f88e322 100644
+--- a/backend/tests/contracts/test_rag_mainline_contract.py
++++ b/backend/tests/contracts/test_rag_mainline_contract.py
+@@ -311,14 +311,18 @@ class TestRetrievalDataContract(unittest.IsolatedAsyncioTestCase):
+                 "app.core.logger", app_logger=MagicMock()
+             ),
+             "app.core.security": _module(
+-                "app.core.security", AccessContext=object
++                "app.core.security",
++                AccessContext=object,
++                require_retrieval_access_context=lambda context: context,
+             ),
+         })
+         bm25_module = _load_service(
+             "bm25_retriever.py", "bm25_contract_target", stubs
+         )
+ 
+-        results = await bm25_module.BM25Retriever().search("会议", top_k=1)
++        results = await bm25_module.BM25Retriever().search(
++            "会议", top_k=1, access_context=SimpleNamespace(is_admin=True)
++        )
+ 
+         self.assertEqual(results[0]["content"], long_text)
+         self.assertEqual(results[0]["chunk_text"], long_text)
+@@ -326,11 +330,12 @@ class TestRetrievalDataContract(unittest.IsolatedAsyncioTestCase):
+ 
+ 
+ class TestVectorCacheContract(unittest.IsolatedAsyncioTestCase):
+-    async def test_successful_milvus_lookup_uses_the_cache_write_contract(self):
++    async def test_cached_milvus_candidate_is_rechecked_after_access_is_revoked(self):
+         cache_writes = []
++        cached = None
+ 
+         async def cache_get(*args, **kwargs):
+-            return None
++            return cached
+ 
+         async def cache_set(*args, **kwargs):
+             cache_writes.append((args, kwargs))
+@@ -368,7 +373,9 @@ class TestVectorCacheContract(unittest.IsolatedAsyncioTestCase):
+                 "app.core.logger", app_logger=MagicMock()
+             ),
+             "app.core.security": _module(
+-                "app.core.security", AccessContext=object
++                "app.core.security",
++                AccessContext=object,
++                require_retrieval_access_context=lambda context: context,
+             ),
+             "app.core.cache": _module(
+                 "app.core.cache", cache_get=cache_get, cache_set=cache_set
+@@ -400,12 +407,28 @@ class TestVectorCacheContract(unittest.IsolatedAsyncioTestCase):
+         }])
+         service._search_fallback = AsyncMock(return_value=[{"fallback": True}])
+ 
+-        results = await service.search_by_text("项目进度", top_k=1)
++        results = await service.search_by_text(
++            "项目进度",
++            top_k=1,
++            access_context=SimpleNamespace(
++                is_admin=True,
++                cache_scope=lambda: {"is_admin": True},
++            ),
++        )
+ 
+         self.assertEqual(results[0]["chunk_text"], "完整正文")
+         self.assertEqual(len(cache_writes), 1)
+         self.assertEqual(cache_writes[0][0][0], "项目进度")
+         service._search_fallback.assert_not_awaited()
++        cached = [{"chunk_id": 11, "document_id": 2, "score": 0.88}]
++        service._fetch_chunks_from_pg.return_value = []
++        context = SimpleNamespace(is_admin=False, cache_scope=lambda: {"user_id": 42})
++        self.assertEqual(
++            await service.search_by_text("项目进度", top_k=1, access_context=context),
++            [],
++        )
++        self.assertEqual(service._fetch_chunks_from_pg.call_args.args[0], [11])
++        self.assertIs(service._fetch_chunks_from_pg.call_args.kwargs["access_context"], context)
+ 
+ 
+ if __name__ == "__main__":
+diff --git a/backend/tests/contracts/test_retrieval_acl_contract.py b/backend/tests/contracts/test_retrieval_acl_contract.py
+index 01b87d5..76aaed5 100644
+--- a/backend/tests/contracts/test_retrieval_acl_contract.py
++++ b/backend/tests/contracts/test_retrieval_acl_contract.py
+@@ -1,12 +1,15 @@
+ """检索 ACL、软删除与缓存隔离的离线契约测试。"""
+ from types import SimpleNamespace
++from unittest.mock import AsyncMock
+ 
+ import pytest
+ from sqlalchemy import select
+ from sqlalchemy.dialects import postgresql
+ 
++from app.core.exceptions import AppException
+ from app.core.security import AccessContext
+ from app.models.vector import VectorChunk
++from app.services.bm25_retriever import BM25Retriever
+ from app.services.vector_cache_manager import MultiLevelCacheManager
+ from app.services.vector_search_service import VectorSearchService
+ 
+@@ -84,3 +87,85 @@ async def test_retrieval_cache_is_isolated_by_acl_scope():
+     assert await manager.get_cached_result(query, top_k=5, filters=team_b) is None
+     cached = await manager.get_cached_result(query, top_k=5, filters=team_a)
+     assert cached == [{"chunk_id": 10, "document_id": 1, "score": 0.9}]
++
++
++@pytest.mark.asyncio
++async def test_dense_retrieval_rejects_missing_access_context():
++    service = VectorSearchService(db=object())
++    service._search_fallback = AsyncMock(return_value=[])
++
++    with pytest.raises(AppException) as exc_info:
++        await service.search_by_text("项目进度")
++
++    assert exc_info.value.code == 403
++
++
++@pytest.mark.asyncio
++async def test_vector_retrieval_rejects_missing_access_context():
++    service = VectorSearchService(db=object())
++    service._search_lightweight = AsyncMock(return_value=[])
++
++    with pytest.raises(AppException) as exc_info:
++        await service.search_by_vector([0.1, 0.2])
++
++    assert exc_info.value.code == 403
++
++
++@pytest.mark.asyncio
++async def test_multi_retrieval_rejects_missing_access_context(monkeypatch):
++    service = VectorSearchService(db=object())
++    service.search_by_text = AsyncMock(return_value=[])
++    bm25 = SimpleNamespace(search=AsyncMock(return_value=[]))
++    monkeypatch.setattr(
++        "app.services.bm25_retriever.get_bm25_retriever",
++        lambda: bm25,
++    )
++
++    with pytest.raises(AppException) as exc_info:
++        await service.search_with_multi_retrieval("项目进度", enable_rerank=False)
++
++    assert exc_info.value.code == 403
++
++
++@pytest.mark.asyncio
++async def test_document_chunk_read_rejects_missing_access_context():
++    service = VectorSearchService(db=object())
++
++    with pytest.raises(AppException) as exc_info:
++        await service.get_document_chunks(1)
++
++    assert exc_info.value.code == 403
++
++
++@pytest.mark.asyncio
++async def test_bm25_retrieval_rejects_missing_access_context():
++    retriever = BM25Retriever()
++
++    with pytest.raises(AppException) as exc_info:
++        await retriever.search("")
++
++    assert exc_info.value.code == 403
++
++
++@pytest.mark.asyncio
++async def test_postgres_cache_reuses_ids_with_live_acl_and_scoped_threshold(monkeypatch):
++    manager = MultiLevelCacheManager()
++    monkeypatch.setattr(MultiLevelCacheManager, "_instance", manager)
++    service = VectorSearchService(db=None)
++    service.use_milvus = False
++    fallback = AsyncMock(return_value=[{"chunk_id": 10, "document_id": 1, "score": 0.9}])
++    live = AsyncMock(return_value=[{"id": 10, "chunk_text": "current text"}])
++    monkeypatch.setattr(service, "_search_fallback", fallback)
++    monkeypatch.setattr(service, "_fetch_chunks_from_pg", live)
++    owner = AccessContext(user_id=1)
++    other = AccessContext(user_id=2)
++
++    await service.search_by_text("cache fixture", access_context=owner)
++    cached = await service.search_by_text("cache fixture", access_context=owner)
++    assert cached[0]["content"] == "current text"
++    assert fallback.await_count == 1
++    assert live.await_args.kwargs["access_context"] is owner
++
++    await service.search_by_text("cache fixture", access_context=other)
++    await service.search_by_text("cache fixture", access_context=owner, similarity_threshold=0.95)
++    assert fallback.await_count == 3
+diff --git a/backend/tests/contracts/test_task_queue_reliability.py b/backend/tests/contracts/test_task_queue_reliability.py
+index 61a12e5..5cd2c79 100644
+--- a/backend/tests/contracts/test_task_queue_reliability.py
++++ b/backend/tests/contracts/test_task_queue_reliability.py
+@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock
+ import pytest
+ 
+ from app.core.rabbitmq import RabbitMQManager
++from app.core.middleware import bind_task_request_id, current_request_id
+ from app.services.task_queue import TaskQueueService, TaskStatus, TaskType
+ 
+ 
+@@ -81,7 +82,9 @@ async def test_create_task_idempotency_publishes_once(fake_redis):
+ async def test_publish_failure_is_visible_in_task_state(fake_redis):
+     publisher = FakePublisher(ConnectionError("broker down"))
+     service = TaskQueueService(redis_client=fake_redis, publisher=publisher)
+-    task = await service.create_task(TaskType.DOCUMENT_PROCESS, {"document_id": 1}, user_id=7)
++    origin = "a" * 32
++    with bind_task_request_id(origin):
++        task = await service.create_task(TaskType.DOCUMENT_PROCESS, {"document_id": 1}, user_id=7)
+ 
+     assert task.status == TaskStatus.PUBLISH_FAILED.value
+     assert task.error_category == "publish_failed"
+@@ -89,10 +92,13 @@ async def test_publish_failure_is_visible_in_task_state(fake_redis):
+     assert stored.status == TaskStatus.PUBLISH_FAILED.value
+ 
+     publisher.error = None
+-    republished = await service.republish_task(task.task_id, user_id=7)
++    with bind_task_request_id("b" * 32):
++        republished = await service.republish_task(task.task_id, user_id=7)
+     assert republished.task_id == task.task_id
+     assert republished.status == TaskStatus.PENDING.value
+     assert len(publisher.calls) == 2
++    assert republished.request_id == origin
++    assert [call["message_body"]["request_id"] for call in publisher.calls] == [origin, origin]
+ 
+ 
+ @pytest.mark.asyncio
+@@ -183,20 +189,24 @@ async def test_consumer_failure_republishes_then_acks_original():
+     manager.task_max_retries = 2
+     manager._publish_retry = AsyncMock()
+     failure_callback = AsyncMock()
+-    message = FakeIncomingMessage({"task_id": "t1"}, {"x-retry-count": 0})
++    body = {"task_id": "t1", "request_id": "a" * 32}
++    message = FakeIncomingMessage(body, {"x-retry-count": 0})
+ 
+-    async def fail(body):
++    async def fail(delivery):
++        assert current_request_id() == delivery["request_id"]
+         raise RuntimeError("boom")
+ 
+     await manager._process_delivery("test.queue", message, fail, failure_callback)
+ 
+     manager._publish_retry.assert_awaited_once()
+     retry_headers = manager._publish_retry.await_args.args[2]
++    assert manager._publish_retry.await_args.args[1] == body
+     assert retry_headers["x-retry-count"] == 1
+     assert message.acked == 1
+     failure_callback.assert_awaited_once_with(
+-        {"task_id": "t1"}, 1, "RuntimeError: boom", False
++        body, 1, "RuntimeError: boom", False
+     )
++    assert current_request_id() is None
+ 
+ 
+ @pytest.mark.asyncio
+@@ -315,3 +325,37 @@ async def test_dead_letter_redrive_is_owner_scoped_and_rejects_live_tasks(fake_r
+     await service.record_delivery_failure({"task_id": task.task_id}, 3, "E: x", dead_lettered=True)
+     with pytest.raises(LookupError):
+         await service.republish_task(task.task_id, user_id=8)  # 他人任务不可见
++
++
++@pytest.mark.asyncio
++async def test_active_claim_defers_delivery_without_consuming_failure_budget():
++    from app.core.rabbitmq import TaskClaimDeferred
++
++    manager = RabbitMQManager()
++    manager._publish_retry = AsyncMock()
++    manager._publish_dead = AsyncMock()
++    notify = AsyncMock()
++    body = {"task_id": "still-owned", "payload": {}}
++    headers = {"x-retry-count": manager.task_max_retries}
++    message = FakeIncomingMessage(body, headers)
++    callback = AsyncMock(side_effect=TaskClaimDeferred("lease is held"))
++
++    await manager._process_delivery("document_process", message, callback, notify)
++
++    manager._publish_retry.assert_awaited_once_with("document_process", body, headers)
++    manager._publish_dead.assert_not_awaited()
++    notify.assert_not_awaited()
++    assert message.acked == 1
++
++
++@pytest.mark.asyncio
++async def test_only_claim_owner_can_renew_or_release(fake_redis):
++    service = TaskQueueService(redis_client=fake_redis, publisher=FakePublisher())
++    task = await service.create_task(TaskType.DOCUMENT_PROCESS, {"document_id": 1})
++    assert await service.claim_task(task.task_id, "owner") == "claimed:owner"
++    assert not await service.renew_claim(task.task_id, "stale")
++    await service.release_claim(task.task_id, "stale")
++    assert await service.renew_claim(task.task_id, "owner")
++    assert await service.claim_task(task.task_id, "peer") == "busy"
++    await service.release_claim(task.task_id, "owner")
++    assert await service.claim_task(task.task_id, "peer") == "claimed:peer"
+diff --git a/backend/tests/contracts/test_token_budget_ledger_contract.py b/backend/tests/contracts/test_token_budget_ledger_contract.py
+index c14978b..d5fe402 100644
+--- a/backend/tests/contracts/test_token_budget_ledger_contract.py
++++ b/backend/tests/contracts/test_token_budget_ledger_contract.py
+@@ -256,7 +256,10 @@ def test_unknown_qwen_model_uses_explicit_conservative_counter():
+     assert count.method == "conservative_utf8_upper_bound_v1"
+ 
+ 
+-def test_configured_qwen_model_uses_lower_cost_aware_heuristic():
++def test_configured_qwen_model_uses_lower_cost_aware_heuristic(monkeypatch):
++    from app.core.config import settings
++
++    monkeypatch.setattr(settings, "LLM_MODEL", "qwen3.7-flash")
+     count = ModelTokenCounter().count_text("中文会议内容和 English notes", "qwen3.7-flash")
+ 
+     assert count.method == "configured_model_heuristic_v1"
+diff --git a/backend/tests/integration/test_rabbitmq_reliability.py b/backend/tests/integration/test_rabbitmq_reliability.py
+index 01a3a70..b6d2ad7 100644
+--- a/backend/tests/integration/test_rabbitmq_reliability.py
++++ b/backend/tests/integration/test_rabbitmq_reliability.py
+@@ -1,5 +1,6 @@
+ """真实 RabbitMQ 3.13 验证 confirm、延迟重试、manual ack 和 DLQ。"""
+ import asyncio
++import json
+ from uuid import uuid4
+ 
+ import pytest
+@@ -17,6 +18,8 @@ async def test_poison_message_retries_then_enters_dead_letter_queue():
+     queue_name = f"meetingmind.integration.{uuid4().hex}"
+     attempts = []
+     failures = []
++    dead_notified = asyncio.Event()
++    origin = uuid4().hex
+ 
+     async def poison(body):
+         attempts.append(body["task_id"])
+@@ -24,6 +27,8 @@ async def test_poison_message_retries_then_enters_dead_letter_queue():
+ 
+     async def record_failure(body, retry_count, error, dead_lettered):
+         failures.append((retry_count, dead_lettered, error))
++        if dead_lettered:
++            dead_notified.set()
+ 
+     handle = None
+     try:
+@@ -35,20 +40,24 @@ async def test_poison_message_retries_then_enters_dead_letter_queue():
+         )
+         await manager.publish_message(
+             queue_name,
+-            {"task_id": f"task-{uuid4().hex}", "payload": {"kind": "poison"}},
++            {"task_id": f"task-{uuid4().hex}", "request_id": origin, "payload": {"kind": "poison"}},
+         )
+ 
+         dead_message = None
+         async with manager.get_channel_context() as channel:
+             topology = await manager.declare_topology(queue_name, channel=channel)
+-            for _ in range(60):
++            deadline = asyncio.get_running_loop().time() + 15
++            while asyncio.get_running_loop().time() < deadline:
+                 dead_message = await topology.dead.get(fail=False)
+                 if dead_message:
+                     break
+                 await asyncio.sleep(0.1)
+             assert dead_message is not None
++            assert json.loads(dead_message.body)["request_id"] == origin
+             await dead_message.ack()
+ 
++        # Broker visibility and application notification are separate events.
++        await asyncio.wait_for(dead_notified.wait(), timeout=5)
+         assert len(attempts) == 2
+         assert failures[0][0:2] == (1, False)
+         assert failures[-1][0:2] == (1, True)
+diff --git a/docker-compose.yml b/docker-compose.yml
+index a115a03..40c6897 100644
+--- a/docker-compose.yml
++++ b/docker-compose.yml
+@@ -1,7 +1,16 @@
+ # 默认启动可复现主链：Web、Worker、前端、PostgreSQL、Redis、RabbitMQ。
+ # 本地模型、ASR 与微调环境独立于 Web 镜像。
+ 
++x-service-logging: &service-logging
++  driver: local
++  options:
++    max-size: ${DOCKER_LOG_MAX_SIZE:-10m}
++    max-file: ${DOCKER_LOG_MAX_FILES:-3}
++
+ x-backend-environment: &backend-environment
++  HEALTH_CHECK_TIMEOUT_SECONDS: ${HEALTH_CHECK_TIMEOUT_SECONDS:-2}
++  AGENT_HTTP_MAX_IN_FLIGHT: ${AGENT_HTTP_MAX_IN_FLIGHT:-8}
++  FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1}
+   APP_NAME: MeetingMind
+   APP_ENV: ${APP_ENV:-development}
+   MEETINGMIND_DEBUG: "false"
+@@ -24,6 +33,7 @@ x-backend-environment: &backend-environment
+   USE_GPU: "false"
+   ENABLE_ASR: "false"
+   ENABLE_RERANK: "false"
++  MILVUS_URI: ${MILVUS_URI:-}
+   MEMORY_INDEX_WORKER_ENABLED: "false"
+   JIRA_ENABLED: ${JIRA_ENABLED:-false}
+   JIRA_URL: ${JIRA_URL:-}
+@@ -46,6 +56,7 @@ services:
+       interval: 5s
+       timeout: 5s
+       retries: 10
++    logging: *service-logging
+     networks: [meetingmind-network]
+ 
+   rabbitmq:
+@@ -66,6 +77,7 @@ services:
+       timeout: 5s
+       retries: 20
+       start_period: 15s
++    logging: *service-logging
+     networks: [meetingmind-network]
+ 
+   backend:
+@@ -87,11 +99,12 @@ services:
+       rabbitmq:
+         condition: service_healthy
+     healthcheck:
+-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
++      test: ["CMD", "python", "-c", "import os, urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=float(os.environ['HEALTH_CHECK_TIMEOUT_SECONDS']) + 2)"]
+       interval: 10s
+-      timeout: 5s
++      timeout: 35s
+       retries: 10
+       start_period: 15s
++    logging: *service-logging
+     networks: [meetingmind-network]
+ 
+   worker:
+@@ -109,6 +122,7 @@ services:
+     # 共享 Web 镜像但不监听 HTTP；避免继承 Dockerfile 的 /health 检查而误报。
+     healthcheck:
+       disable: true
++    logging: *service-logging
+     networks: [meetingmind-network]
+ 
+   frontend:
+@@ -130,6 +144,7 @@ services:
+       timeout: 5s
+       retries: 10
+       start_period: 10s
++    logging: *service-logging
+     networks: [meetingmind-network]
+ 
+ networks:
+diff --git a/docs/API与运行.md b/docs/API与运行.md
+index 5b519f2..18f8e36 100644
+--- a/docs/API与运行.md
++++ b/docs/API与运行.md
+@@ -15,12 +15,18 @@ cp .env.example .env
+ uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+ ```
+ 
+-健康检查：
++健康与就绪检查：
+ 
+ ```text
+-GET /health
++GET /live    # 只确认后端进程仍能响应，不访问外部依赖
++GET /ready   # 并行检查 PostgreSQL、Redis 和 RabbitMQ
++GET /health  # 兼容旧调用，语义与 /ready 相同
+ ```
+ 
++`/ready`中，PostgreSQL和Redis是关键依赖，任一异常都会返回503；RabbitMQ异常时返回200，但整体状态标为`degraded`，表示同步读取仍可服务、异步任务暂不可用。每项检查默认最多等待2秒，可用`HEALTH_CHECK_TIMEOUT_SECONDS`调整。响应只包含依赖名称、状态和耗时，不暴露异常原文、连接地址或凭据。
++
++每个HTTP请求都会由后端生成新的`X-Request-ID`并写回响应头。客户端传入的合法ID只作为关联标识。任务接口的`origin_request_id`记录首次创建任务时的服务端ID，可与RabbitMQ发布、消费、重试和死信日志关联。
++
+ 后端启动时会初始化 PostgreSQL、Redis 相关缓存；异步任务还需要 RabbitMQ 和独立 Worker。
+ 
+ 当前部署口径是：PostgreSQL 在宿主机，Redis、RabbitMQ 和 Milvus 使用 Docker；后端、Worker 和前端使用本机 Conda 环境。前端实际由 Conda 环境中的 Node/npm 运行。长期记忆索引 Worker 保持关闭，因为当前只有 PG outbox 和通用投影接口，尚未接入可执行的 Milvus 记忆投影器。
+@@ -49,6 +55,29 @@ GET /health
+ Authorization: Bearer <token>
+ ```
+ 
++## Redis 限流
++
++当前关键入口默认启用 Redis 固定窗口限流：
++
++| 入口 | 默认限制 |
++|---|---:|
++| 登录 | IP和用户名摘要各5次/5分钟 |
++| 注册 | IP 3次/小时 |
++| RAG问答 | 用户20次/分钟 |
++| Agent普通查询 | 用户10次/分钟 |
++| Agent流式查询 | 用户5次/分钟 |
++| Agent批量查询 | 用户2次/分钟 |
++| 文档/音频任务创建 | 用户10次/分钟 |
++| 文档批量上传 | 用户2次/分钟 |
++| 失败任务人工重发 | 用户5次/分钟 |
++| 任务长轮询 | 用户5次/分钟 |
++
++具体数值由两份 `.env.example` 中的 `RATE_LIMIT_*` 配置覆盖。超限返回429；Redis不可用时，受保护入口返回503。因此，本地启动后不能只看容器处于运行状态，还应确认 `/ready` 中的 Redis 状态，并对受保护接口执行一次真实请求。
++
++当前限流已经通过离线契约测试，但本机 Redis 真实冒烟在 2026-11-24 仍因连接超时未完成。该事实不影响普通离线测试，但影响上线验收。
++
++Agent内部并行执行还设置了失败率停止门禁：每个执行波次结束后计算累计失败率，默认达到30%就停止后续波次，并把尚未执行的任务标记为跳过。该阈值可通过`PARALLEL_FAILURE_THRESHOLD`调整。它用于限制失败扩散，不是会在多个请求之间保持Open/Half-Open状态的完整熔断器。
++
+ ## 输入限制
+ 
+ - 文档：`txt/md/pdf/docx/csv/xlsx/xlsm`；
+@@ -68,6 +97,14 @@ cd backend
+ python -m app.workers.run
+ ```
+ 
++## 日志与排障
++
++Compose中的Redis、RabbitMQ、Backend、Worker和Frontend统一使用Docker `local`日志驱动，默认单文件10 MiB、最多保留3个文件，可通过`DOCKER_LOG_MAX_SIZE`和`DOCKER_LOG_MAX_FILES`覆盖。修改这两个值后需要重新创建容器才能生效。
++
++排障时先记录响应头中的`X-Request-ID`，再查后端访问日志和异常日志。接口返回任务 ID 时，用任务状态定位后台阶段，再查看 Worker 和队列状态。依赖故障可结合`/ready`中的状态和耗时判断。
++
++本机告警脚本可从追加写入的访问日志和真实 RabbitMQ 采样中检测错误率、延迟、积压和新增死信，前台以 JSON 输出。常驻服务、集中式监控、外部通知和 Worker 心跳仍待接入。
++
+ ## RAG 和 Agent 的区别
+ 
+ - RAG 接口适合“基于资料直接问一个问题”，返回回答、检索片段和引用。
+diff --git a/docs/api.md b/docs/api.md
+index 0f2e4b3..f78bcb3 100644
+--- a/docs/api.md
++++ b/docs/api.md
+@@ -1,6 +1,6 @@
+ # MeetingMind API 边界
+ 
+-业务接口前缀为 `/api/v1`，健康检查为 `/health`。除注册和登录外，主业务接口应携带：
++业务接口前缀为 `/api/v1`。进程存活检查为`/live`，依赖就绪检查为`/ready`，`/health`仅作为`/ready`的兼容别名。除注册和登录外，主业务接口应携带：
+ 
+ ```http
+ Authorization: Bearer <token>
+@@ -20,6 +20,31 @@ Authorization: Bearer <token>
+ | `/feedback` | 反馈、Bad Case、分析、改进、验证、模式 | AI 反馈闭环 |
+ | `/tasks` | 文档/音频任务、查询、取消、清理、重发、等待 | RabbitMQ 任务生命周期 |
+ 
++## 认证与限流边界
++
++- 除注册、登录和健康检查外，业务接口需要 Bearer JWT；后端会回查 PostgreSQL 用户状态，不只相信令牌中的历史信息。
++- 当前 JWT 只有到期失效，没有退出当前设备、退出全部设备或刷新令牌能力。生产导向的有状态会话升级已经完成设计，但实施计划暂停，不能把它描述为现有能力。
++- 注册按客户端 IP 限流；登录同时按客户端 IP 和用户名摘要限流。
++- RAG、Agent普通/流式/批量查询、文档和音频任务创建、文档批量上传、失败任务人工重发以及任务长轮询按用户分别限流。管理员也不会绕过资源限流。
++- 超出限制返回 `429`，并携带 `Retry-After`、`X-RateLimit-Limit`、`X-RateLimit-Remaining` 和 `X-RateLimit-Reset`。
++- Redis 无法完成限流检查时，上述高风险或高成本入口返回 `503`；普通读取接口不受该限流门禁影响。
++
++限流代码和离线契约测试已经存在，但截至 2026-11-24，当前本地 Redis 连接没有通过真实冒烟，因此不能声称限流已在真实部署环境验收。
++
++Agent内部并行任务会在执行波次结束后检查累计失败率，默认达到30%时停止后续波次，并明确标记未执行任务。该机制限制单次运行中的失败扩散，但不等同于跨请求的状态型熔断器。
++
++## 健康检查与请求关联
++
++| 方法 | 路径 | 状态语义 |
++|---|---|---|
++| GET | `/live` | 只确认FastAPI进程可以响应，不访问PostgreSQL、Redis或RabbitMQ |
++| GET | `/ready` | PostgreSQL或Redis失败返回503；RabbitMQ失败返回200并标记`degraded` |
++| GET | `/health` | 兼容旧客户端，状态码和依赖检查与`/ready`一致 |
++
++三项依赖并行检查，单项默认硬超时2秒。公开响应只返回依赖名称、`ok/error/degraded`状态和`latency_ms`，不返回异常原文、连接字符串或密钥。
++
++后端为每次HTTP请求生成唯一的32位十六进制`X-Request-ID`，正常和异常响应会返回该响应头，浏览器也可通过CORS读取。客户端传入的合法ID只作为`correlation_id`。任务响应的`origin_request_id`保留最初创建任务时的服务端ID，重试和派生任务可沿用该ID。
++
+ ## 输入文件契约
+ 
+ - 文档入口只接受 `txt/md/pdf/docx/csv/xlsx/xlsm`，并联合校验扩展名、Content-Type、大小和实际内容结构；旧版 `.doc`、图片、视频、传感器文件及伪装文件不属于接口能力。
+@@ -59,10 +84,13 @@ Authorization: Bearer <token>
+ 响应的 `data` 使用 `rag.v1` 契约，重点字段包括：
+ 
+ - `answer`、`chunks`、`citations`；
++- `citations` 列出检索证据，`answer_citations` 列出答案实际展示的引用。生成输出引用了未纳入本轮上下文的编号时，返回检索摘录，并在降级原因中标记 `invalid_answer_citations`。
+ - `retrieval_strategy`、`retrieval_sources`；
+ - `retrieval_latency_ms`、`generation_latency_ms`、`total_latency_ms`；
+ - `degradation` 与 `provenance`。
+ 
++文档上传或重新解析后，如果正文已保存但索引未建成，文档状态为 `index_failed`。授权用户仍可读取文档，也可以通过文档任务入口重新处理。
++
+ ## Agent 请求示例
+ 
+ ```http
+diff --git a/docs/证据与限制.md b/docs/证据与限制.md
+index af3eb10..7e98fd2 100644
+--- a/docs/证据与限制.md
++++ b/docs/证据与限制.md
+@@ -9,6 +9,11 @@
+ - 四种检索方案完成会议内对比；文本去重后 Hybrid 的 Recall@5 最高，Reranker 没有超过 Hybrid。
+ - 五分钟固定演示已跑通 HTTP 主链、权限拒绝、工具确认和队列恢复。
+ - ASR 有公开 WAV 单句的真实 GPU 烟测；LoRA/QLoRA 有单卡运行记录。
++- Redis限流的原子计数、429响应、用户分桶和故障503已经通过离线契约测试；覆盖认证、RAG、Agent、任务创建、文档批量上传、任务重发和长轮询。这只能证明代码契约，不能替代真实Redis部署验证。
++- Agent并行执行的失败阈值已有契约测试：达到阈值会停止后续波次，低于阈值仍继续执行。
++- 健康检查契约覆盖`/live`不访问外部依赖、PostgreSQL/Redis失败返回503、RabbitMQ失败降级但不摘流量、单项超时和公开响应脱敏。
++- 请求关联契约覆盖服务端ID唯一生成、并发请求隔离、外部关联ID校验，以及正常和四类异常响应返回同一`X-Request-ID`。
++- Compose静态契约与`docker compose config`解析已验证五个服务使用有界本地日志，并确认Backend容器使用`/ready`作为就绪检查；生产覆盖文件在不展开环境变量的模式下完成语法合并验证。
+ 
+ ## 指标口径
+ 
+@@ -28,6 +33,11 @@
+ - Milvus/Neo4j 长期记忆投影与对账恢复；
+ - 多节点高可用、生产容量、灾备和长期在线稳定性；
+ - 真实攻击分布下的注入误报率与漏报率。
++- 当前环境下的真实Redis限流冒烟、并发窗口行为和故障恢复指标；2026-11-24 的连接检查发生超时。
++- JSONB权限Schema、三态文档可见性、Alembic基线和可撤销JWT会话仍是暂停中的生产升级计划，不属于现有能力。
++- LLM、Jira、Milvus、PostgreSQL、Redis和RabbitMQ尚未实现跨请求共享的Closed/Open/Half-Open状态型熔断器。
++- 尚未接入Prometheus、Grafana、集中式日志、自动告警、Worker心跳或队列积压监控；当前只有本地日志、健康探针、开发Trace、审计记录和任务状态接口。
++- 尚未用真实多实例部署验证请求ID、就绪摘流、日志轮转和故障恢复。本机已验证父任务和Worker派生任务保留原始 HTTP 请求ID。
+ 
+ ## 对外可以怎样描述
+ 
+diff --git a/docs/项目总览.md b/docs/项目总览.md
+index 88e5fa5..af7f0be 100644
+--- a/docs/项目总览.md
++++ b/docs/项目总览.md
+@@ -57,7 +57,7 @@ LangGraph 路由、规划和结构化生成
+ | FastAPI | HTTP API |
+ | LangGraph | Agent 状态图和节点编排 |
+ | PostgreSQL | 用户、会议、文档、待办、审计和长期事实 |
+-| Redis | 缓存与短期状态 |
++| Redis | 缓存、短期状态与关键API限流 |
+ | RabbitMQ | 文档、音频、向量和记忆事件的异步任务 |
+ | Milvus | 文档向量检索 |
+ | BGE-M3 | 本地 Embedding |
+@@ -88,6 +88,8 @@ LangGraph 路由、规划和结构化生成
+ - 检索对比属于已知会议范围内排序：文本去重后 Hybrid 的 Recall@5 最高，Reranker 没有超过 Hybrid。
+ - 固定演示已覆盖 HTTP 正常路径、跨用户/部门权限拒绝、工具确认和队列恢复。
+ - 核心契约测试的冻结报告为 120 passed。
++- 关键API限流已覆盖认证、RAG、Agent、任务创建、文档批量上传、任务重发和长轮询，并有原子计数、429响应和Redis异常503的离线契约测试；真实Redis连接冒烟尚未通过，不能视为部署验收。
++- Agent并行执行会在累计失败率达到配置阈值时停止后续波次，防止失败继续扩散；该能力不是跨请求状态型熔断器。
+ 
+ 指标的完整定义和限制见[真实会议评测收口](./真实会议评测收口.md)与[证据与限制](./证据与限制.md)。
+ 
+@@ -99,3 +101,4 @@ LangGraph 路由、规划和结构化生成
+ - Milvus/Neo4j 长期记忆投影闭环；
+ - 生产级并发、容灾、TLS、备份和高可用；
+ - 真实攻击分布下的 Prompt Injection 安全率。
++- 版本化JSONB权限、`private/department/public`文档可见性和可主动撤销的JWT会话尚未实现；方案已确认但计划暂停。
+diff --git a/frontend/nginx.conf b/frontend/nginx.conf
+index dc3bc80..b689f17 100644
+--- a/frontend/nginx.conf
++++ b/frontend/nginx.conf
+@@ -12,13 +12,14 @@ server {
+         add_header Cache-Control "public, immutable";
+     }
+ 
+-    location /api/ {
++    location ~ ^/(api/|live$|ready$|health$) {
+         proxy_pass http://backend:8000;
+         proxy_http_version 1.1;
+         proxy_set_header Host $host;
+         proxy_set_header X-Real-IP $remote_addr;
+         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+         proxy_set_header X-Forwarded-Proto $scheme;
++        proxy_connect_timeout 3s;
+     }
+ 
+     location / {
+diff --git a/frontend/src/views/DocumentList.vue b/frontend/src/views/DocumentList.vue
+index d5011f6..f0cb562 100644
+--- a/frontend/src/views/DocumentList.vue
++++ b/frontend/src/views/DocumentList.vue
+@@ -11,6 +11,7 @@
+           <el-select v-model="filters.status" placeholder="解析状态" clearable style="width:100%" @change="load">
+             <el-option label="已上传" value="uploaded" />
+             <el-option label="已解析" value="parsed" />
++            <el-option label="索引失败" value="index_failed" />
+             <el-option label="解析失败" value="failed" />
+           </el-select>
+         </el-col>
+@@ -185,8 +186,8 @@ const previewDocumentData = ref(null)
+ const previewContent = ref('')
+ const previewLoading = ref(false)
+ 
+-const statusType = (s) => ({ uploaded: 'info', parsed: 'success', failed: 'danger' }[s] || '')
+-const statusLabel = (s) => ({ uploaded: '已上传', parsed: '已解析', failed: '解析失败' }[s] || s)
++const statusType = (s) => ({ uploaded: 'info', parsed: 'success', failed: 'danger', index_failed: 'warning' }[s] || '')
++const statusLabel = (s) => ({ uploaded: '已上传', parsed: '已解析', failed: '解析失败', index_failed: '索引失败' }[s] || s)
+ const formatDate = (d) => d ? new Date(d).toLocaleString('zh-CN') : '-'
+ const formatSize = (b) => {
+   if (!b) return '-'
+@@ -347,4 +348,4 @@ onMounted(() => {
+   load()
+   loadMeetings()
+ })
+-</script>
+\ No newline at end of file
++</script>
+diff --git a/scripts/demo_http_business_flow.py b/scripts/demo_http_business_flow.py
+index 71db693..9bac186 100644
+--- a/scripts/demo_http_business_flow.py
++++ b/scripts/demo_http_business_flow.py
+@@ -81,12 +81,14 @@ def main() -> int:
+     parser.add_argument("--base-url", default="http://127.0.0.1:8000")
+     parser.add_argument("--timeout", type=float, default=60.0)
+     parser.add_argument("--output", type=Path)
++    parser.add_argument("--profile", choices=["local-lightweight", "provided-endpoint"], default="provided-endpoint")
+     args = parser.parse_args()
+ 
+     suffix = uuid.uuid4().hex[:10]
+     owner_name = f"flow_owner_{suffix}"
+     outsider_name = f"flow_out_{suffix}"
+-    report: dict = {"schema_version": "meetingmind.http-flow.v1", "run_id": suffix}
++    report: dict = {"schema_version": "meetingmind.http-flow.v1", "run_id": suffix,
++                    "profile": args.profile, "transport": args.base_url.split(":", 1)[0]}
+ 
+     with httpx.Client(base_url=args.base_url, timeout=30.0) as client:
+         require(client.get("/health"), 200)
+@@ -162,17 +164,20 @@ def main() -> int:
+             200,
+         )["data"]
+ 
+-        parent = require(
+-            client.post(
++        task_response = client.post(
+                 "/api/v1/tasks/documents",
+                 headers={
+                     **owner_headers,
+                     "Idempotency-Key": f"http-flow-{document_id}",
+                 },
+                 json={"document_id": document_id, "metadata": {"source": "http-demo"}},
+-            ),
+-            202,
+-        )
++            )
++        parent = require(task_response, 202)
++        root_request_id = task_response.headers.get("X-Request-ID")
++        if args.profile == "local-lightweight" and (
++            not root_request_id or parent.get("origin_request_id") != root_request_id
++        ):
++            raise AssertionError("Document task did not preserve its originating request ID")
+         parent = wait_for_task(client, owner_token, parent["task_id"], args.timeout)
+         if parent["status"] != "completed":
+             raise AssertionError(f"document task failed: {parent}")
+@@ -182,6 +187,8 @@ def main() -> int:
+         child = wait_for_task(client, owner_token, child_id, args.timeout)
+         if child["status"] != "completed":
+             raise AssertionError(f"vector task failed: {child}")
++        if args.profile == "local-lightweight" and child.get("origin_request_id") != root_request_id:
++            raise AssertionError("Vector child task did not inherit the originating request ID")
+ 
+         private_document_status = client.get(
+             f"/api/v1/documents/{document_id}", headers=outsider_headers
+@@ -213,6 +220,7 @@ def main() -> int:
+                     "answer_excerpt": rag["answer"][:120],
+                 },
+                 "queue": {
++                    "origin_request_id": parent.get("origin_request_id"),
+                     "document_task": parent["status"],
+                     "vector_task": child["status"],
+                     "embedded_chunks": child["result"]["embedded_chunks"],

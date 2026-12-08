@@ -8,22 +8,36 @@ export const useTodoStore = defineStore('todo', () => {
   const total = ref(0)
   const loading = ref(false)
   const stats = ref({ total: 0, done: 0, pending: 0, in_progress: 0, completion_rate: 0 })
+  let listSequence = 0
+  let statsSequence = 0
+
+  function resetScope() {
+    listSequence++
+    statsSequence++
+    todos.value = []
+    total.value = 0
+    loading.value = false
+    stats.value = { total: 0, done: 0, pending: 0, in_progress: 0, completion_rate: 0 }
+  }
 
   async function fetchTodos(params = {}) {
+    const request = ++listSequence
     loading.value = true
     try {
       const res = await todoApi.list(params)
+      if (request !== listSequence) return
       todos.value = res.data || []
       total.value = res.total || 0
     } finally {
-      loading.value = false
+      if (request === listSequence) loading.value = false
     }
   }
 
   async function fetchStats(meetingId = null) {
+    const request = ++statsSequence
     try {
       const res = await todoApi.stats(meetingId ? { meeting_id: meetingId } : {})
-      stats.value = res.data
+      if (request === statsSequence) stats.value = res.data
     } catch {
       // 统计接口失败不影响列表展示
     }
@@ -51,5 +65,5 @@ export const useTodoStore = defineStore('todo', () => {
     ElMessage.success('删除成功')
   }
 
-  return { todos, total, loading, stats, fetchTodos, fetchStats, createTodo, updateTodo, removeTodo }
+  return { todos, total, loading, stats, resetScope, fetchTodos, fetchStats, createTodo, updateTodo, removeTodo }
 })

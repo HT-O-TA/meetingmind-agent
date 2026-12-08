@@ -1,0 +1,16 @@
+﻿[
+  {"id":"gold-pilot-031","all_claims_supported":true,"rationale":"utt:1-3支持主持人身份、邀请分享及2019年认知、锁仓量6.8亿至165.7亿和时代机会。"},
+  {"id":"gold-pilot-032","all_claims_supported":false,"rationale":"seg:5:utt:4和seg:8是个别嘉宾对自身业务的想法，未支持将乐观态度及2020年回顾主线概括为会议整体结论。"},
+  {"id":"gold-pilot-033","all_claims_supported":false,"rationale":"utt:3、5支持观点内容，但可见姓名为陈秋芬，答案静默改成陈楸帆，片段内无旁证确认该姓名。"},
+  {"id":"gold-pilot-034","all_claims_supported":true,"rationale":"seg:0支持主办方与主题；seg:1-3支持江老师的创造者观点及生物例子，可见摘录确未展示整体结论。"},
+  {"id":"gold-pilot-035","all_claims_supported":true,"rationale":"utt:0明确提问落沪原因，utt:1直接列举经济地位、产业优势、创新场景、人才与政府支持，概括有据。"},
+  {"id":"gold-pilot-036","all_claims_supported":false,"rationale":"utt:4可见的是一核一级一代，答案确认为一核一极一带，片段无其他表述予以印证；其余载体、入住率见utt:3-5。"},
+  {"id":"gold-pilot-037","all_claims_supported":false,"rationale":"seg:1-2支持上海优势及研究团队扩展，但未出现会议整体结论，也未明确给出落户理想之地这一共同判断。"},
+  {"id":"gold-pilot-038","all_claims_supported":true,"rationale":"utt:0-1支持艺术教育意义、培养与研究职责及现代形态标识；utt:1-5支持两幕间边界、艺术科技平衡及跨界交互。"},
+  {"id":"gold-pilot-039","all_claims_supported":false,"rationale":"utt:0多次以我更认为、我想陈述个人对艺术生学习科技的看法，答案改为会议认为，未见其他发言佐证共同判断。"},
+  {"id":"gold-pilot-040","all_claims_supported":false,"rationale":"seg:0:utt:5与seg:1:utt:1的现代形态标识承接艺术家投入艺术教育、启蒙社会，答案将艺术教育重要性本身说成标识，扩大了指代。"},
+  {"id":"gold-pilot-041","all_claims_supported":false,"rationale":"utt:1仅有纳力的电池，未见钠离子电池的片段内旁证，答案静默纠正；资源增长判断亦明确为个人认为，未支持会议共识。"},
+  {"id":"gold-pilot-042","all_claims_supported":true,"rationale":"utt:0-2支持设备结果痛点及周总的不确定度评定观点；utt:4-5支持赵总的公共平台比测、在线监测和多尺度融合建议。"},
+  {"id":"gold-pilot-043","all_claims_supported":false,"rationale":"seg:4:utt:4明确是我认为材料基因组重要；摘录仅见该发言人的标准化论述，未支持将其提升为会议整体结论。"},
+  {"id":"gold-pilot-044","all_claims_supported":false,"rationale":"utt:2明确以我个人认为提出早规划及主线目标建议，答案归为会议认为，未见其他人佐证全部主张；刘柏旭倒推方法见utt:4。"}
+]

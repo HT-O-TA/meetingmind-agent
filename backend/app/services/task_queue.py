@@ -55,6 +55,17 @@ class TaskInfo:
     payload: Optional[Dict[str, Any]] = None
     request_id: Optional[str] = None
 
+    @property
+    def document_id(self) -> Optional[int]:
+        payload = self.payload or {}
+        result = self.result or {}
+        for value in (payload.get("document_id"), result.get("document_id"), result.get("evidence_document_id")):
+            if type(value) is int and value > 0:
+                return value
+            if isinstance(value, str) and value.isascii() and value.isdecimal() and 0 < len(value) <= 19:
+                return int(value)
+        return None
+
 
 TERMINAL_STATUSES = {
     TaskStatus.COMPLETED.value,
@@ -330,13 +341,43 @@ class TaskQueueService:
         limit: int = 100,
         user_id: Optional[int] = None,
     ) -> List[TaskInfo]:
-        redis = await self._get_redis()
-        tasks: List[TaskInfo] = []
-        async for key in redis.scan_iter(match="task:*", count=limit):
-            key_text = key.decode("utf-8") if isinstance(key, bytes) else str(key)
-            if key_text.startswith("task:claim:") or key_text.startswith("task:idempotency:"):
+        tasks = await self._matching_tasks(task_type, status, user_id)
+        return tasks[:limit]
+
+    async def list_document_tasks(
+        self, document_id: int, *, task_type: Optional[TaskType], status: Optional[TaskStatus],
+        limit: int, offset: int, user_id: int,
+    ) -> tuple[List[TaskInfo], int]:
+        return await self.list_task_page(
+            task_type=task_type, status=status, user_id=user_id, limit=limit,
+            offset=offset, document_id=document_id,
+        )
+
+    async def list_task_page(
+        self, *, task_type: Optional[TaskType], status: Optional[TaskStatus],
+        user_id: int, limit: int, offset: int, document_id: Optional[int] = None,
+    ) -> tuple[List[TaskInfo], int]:
+        tasks = await self._matching_tasks(task_type, status, user_id, document_id)
+        return tasks[offset:offset + limit], len(tasks)
+
+    async def has_active_document_processing(self, document_id: int) -> bool:
+        active_types = {TaskType.DOCUMENT_PROCESS.value, TaskType.VECTOR_EMBED.value}
+        active_statuses = {"pending", "processing", "retrying"}
+        async for raw in self._iter_task_records():
+            if not raw:
                 continue
-            raw = await redis.get(key)
+            task = TaskInfo(**json.loads(raw))
+            if (task.task_type in active_types and task.status in active_statuses
+                    and task.document_id == document_id):
+                return True
+        return False
+
+    async def _matching_tasks(
+        self, task_type: Optional[TaskType], status: Optional[TaskStatus],
+        user_id: Optional[int], document_id: Optional[int] = None,
+    ) -> List[TaskInfo]:
+        tasks: dict[str, TaskInfo] = {}
+        async for raw in self._iter_task_records():
             if not raw:
                 continue
             task = TaskInfo(**json.loads(raw))
@@ -346,9 +387,27 @@ class TaskQueueService:
                 continue
             if status and task.status != status.value:
                 continue
-            tasks.append(task)
-        tasks.sort(key=lambda item: item.created_at, reverse=True)
-        return tasks[:limit]
+            if document_id is not None and task.document_id != document_id:
+                continue
+            tasks[task.task_id] = task
+        return sorted(tasks.values(), key=lambda item: (item.created_at, item.task_id), reverse=True)
+
+    async def _iter_task_records(self):
+        redis = await self._get_redis()
+        batch_size = 200
+        keys = []
+        async for key in redis.scan_iter(match="task:*", count=batch_size):
+            key_text = key.decode("utf-8") if isinstance(key, bytes) else str(key)
+            if key_text.startswith(("task:claim:", "task:idempotency:")):
+                continue
+            keys.append(key)
+            if len(keys) >= batch_size:
+                for raw in await redis.mget(keys):
+                    yield raw
+                keys.clear()
+        if keys:
+            for raw in await redis.mget(keys):
+                yield raw
 
     async def delete_task(self, task_id: str, user_id: Optional[int] = None) -> bool:
         task = await self.get_task_status(task_id, user_id)
@@ -481,6 +540,7 @@ async def create_audio_transcribe_task(
     *,
     metadata: Optional[Dict[str, Any]] = None,
     idempotency_key: Optional[str] = None,
+    replacement_candidate: bool = False,
 ) -> TaskInfo:
     return await task_queue_service.create_task(
         TaskType.AUDIO_TRANSCRIBE,
@@ -489,6 +549,7 @@ async def create_audio_transcribe_task(
             "file_path": file_path,
             "original_filename": original_filename,
             "user_id": user_id,
+            "replacement_candidate": replacement_candidate,
         },
         metadata,
         user_id=user_id,

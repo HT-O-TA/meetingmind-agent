@@ -3,12 +3,16 @@
     <el-card shadow="never" style="margin-bottom:16px">
       <el-row :gutter="12" align="middle">
         <el-col :span="5">
-          <el-select v-model="filters.file_type" placeholder="文件类型" clearable style="width:100%" @change="load">
+          <el-input v-model="filters.keyword" placeholder="搜索文件名" clearable maxlength="120"
+            @keyup.enter="loadFirstPage" @clear="loadFirstPage" />
+        </el-col>
+        <el-col :span="4">
+          <el-select v-model="filters.file_type" placeholder="文件类型" clearable style="width:100%" @change="loadFirstPage">
             <el-option v-for="t in fileTypes" :key="t" :label="t.toUpperCase()" :value="t" />
           </el-select>
         </el-col>
-        <el-col :span="5">
-          <el-select v-model="filters.status" placeholder="解析状态" clearable style="width:100%" @change="load">
+        <el-col :span="4">
+          <el-select v-model="filters.status" placeholder="解析状态" clearable style="width:100%" @change="loadFirstPage">
             <el-option label="已上传" value="uploaded" />
             <el-option label="已解析" value="parsed" />
             <el-option label="索引失败" value="index_failed" />
@@ -16,16 +20,15 @@
           </el-select>
         </el-col>
         <el-col :span="5">
-          <el-select v-model="filters.meeting_id" placeholder="关联会议" clearable filterable style="width:100%" @change="load">
-            <el-option v-for="m in meetings" :key="m.id" :label="m.title" :value="m.id" />
-          </el-select>
+          <AgentScopeSelect :model-value="filters.meeting_id" :fetch-page="meetingPage" :fetch-item="meetingItem"
+            item-label="会议" placeholder="关联会议" style="width:100%" @update:model-value="selectMeetingFilter" />
         </el-col>
-        <el-col :span="4">
-          <el-button type="primary" @click="load">查询</el-button>
+        <el-col :span="3">
+          <el-button type="primary" @click="loadFirstPage">查询</el-button>
           <el-button @click="resetFilters">重置</el-button>
         </el-col>
-        <el-col :span="5" style="text-align:right">
-          <el-button type="primary" @click="showUploadDialog = true">上传文档</el-button>
+        <el-col :span="3" style="text-align:right">
+          <el-button v-if="canWrite" type="primary" @click="showUploadDialog = true">上传文档</el-button>
         </el-col>
       </el-row>
     </el-card>
@@ -52,12 +55,11 @@
           <span style="color:#666;font-size:13px">已选择 {{ selectedFiles.length }} 个文件</span>
         </el-form-item>
         <el-form-item label="关联会议">
-          <el-select v-model="uploadForm.meeting_id" placeholder="可选" clearable filterable style="width:100%">
-            <el-option v-for="m in meetings" :key="m.id" :label="m.title" :value="m.id" />
-          </el-select>
+          <AgentScopeSelect v-model="uploadForm.meeting_id" :fetch-page="editableMeetingPage" :fetch-item="meetingItem"
+            item-label="会议" placeholder="可选" style="width:100%" />
         </el-form-item>
         <el-form-item label="部门">
-          <el-input v-model="uploadForm.department" placeholder="可选" />
+          <el-input v-model="uploadForm.department" :disabled="user.userInfo?.role !== 'admin'" placeholder="可选" />
         </el-form-item>
       </el-form>
       <template #footer>
@@ -74,12 +76,11 @@
           <el-input :value="editingDocument?.original_filename" disabled />
         </el-form-item>
         <el-form-item label="关联会议">
-          <el-select v-model="editForm.meeting_id" placeholder="可选" clearable filterable style="width:100%">
-            <el-option v-for="m in meetings" :key="m.id" :label="m.title" :value="m.id" />
-          </el-select>
+          <AgentScopeSelect v-model="editForm.meeting_id" :fetch-page="editableMeetingPage" :fetch-item="meetingItem"
+            item-label="会议" placeholder="可选" style="width:100%" />
         </el-form-item>
         <el-form-item label="部门">
-          <el-input v-model="editForm.department" placeholder="可选" />
+          <el-input v-model="editForm.department" :disabled="user.userInfo?.role !== 'admin'" placeholder="可选" />
         </el-form-item>
       </el-form>
       <template #footer>
@@ -88,20 +89,67 @@
       </template>
     </el-dialog>
 
-    <el-dialog v-model="showPreviewDialog" :title="previewDocumentData?.original_filename || '文档预览'" width="800px" top="5vh">
-      <div v-loading="previewLoading" style="max-height: 600px; overflow-y: auto;">
-        <div v-if="previewContent" class="document-preview">
-          <pre style="white-space: pre-wrap; font-size: 14px; line-height: 1.8; word-break: break-all;">{{ previewContent }}</pre>
-        </div>
-        <div v-else-if="previewDocumentData" style="text-align: center; padding: 40px; color: #999;">
-          <el-icon size="48" style="margin-bottom: 16px;"><Document /></el-icon>
-          <div>该文档内容无法预览</div>
-          <el-button type="primary" size="small" @click="downloadDocument(previewDocumentData)" style="margin-top: 16px;">下载文档</el-button>
-        </div>
+    <el-dialog
+      v-model="showPreviewDialog"
+      :title="previewDocumentData?.original_filename || '文档详情'"
+      width="min(800px, 92vw)"
+      top="5vh"
+      @closed="clearDocumentLink"
+    >
+      <el-alert v-if="previewError" type="error" :title="previewError" :closable="false" />
+      <div v-loading="previewLoading" style="min-height: 80px; max-height: 65vh; overflow-y: auto;">
+        <template v-if="previewDocumentData">
+          <el-descriptions :column="2" border>
+            <el-descriptions-item label="文档 ID">{{ previewDocumentData.id }}</el-descriptions-item>
+            <el-descriptions-item label="状态">{{ statusLabel(previewDocumentData.status) }}</el-descriptions-item>
+            <el-descriptions-item label="关联会议">
+              <router-link v-if="previewDocumentData.meeting_id" :to="'/meetings/' + previewDocumentData.meeting_id">
+                {{ getMeetingTitle(previewDocumentData.meeting_id) }}
+              </router-link>
+              <span v-else>未关联</span>
+            </el-descriptions-item>
+            <el-descriptions-item label="部门">{{ previewDocumentData.department || '—' }}</el-descriptions-item>
+            <el-descriptions-item label="处理任务" :span="2">
+              <p v-if="relatedTasksLoading" role="status">正在加载处理任务…</p>
+              <p v-else-if="relatedTasksError" role="alert">{{ relatedTasksError }}</p>
+              <p v-else-if="!relatedTasks.length">暂无处理任务</p>
+              <ul v-else class="document-task-list">
+                <li v-for="task in relatedTasks" :key="task.task_id">
+                  <router-link :to="{ path: '/tasks', query: { task_id: task.task_id } }">{{ task.task_id }}</router-link>
+                </li>
+              </ul>
+              <el-pagination
+                v-if="relatedTaskTotal > relatedTaskPageSize"
+                :current-page="relatedTaskPage"
+                :page-size="relatedTaskPageSize"
+                :total="relatedTaskTotal"
+                :disabled="relatedTasksLoading"
+                layout="prev, pager, next"
+                @current-change="page => loadRelatedTasks(previewDocumentData.id, previewRequest, page)"
+              />
+            </el-descriptions-item>
+          </el-descriptions>
+          <h3>文档正文</h3>
+          <el-input v-if="editingContent" v-model="contentDraft" type="textarea" :rows="12" maxlength="2000000" aria-label="文档正文" />
+          <pre v-else-if="previewDocumentData.content" class="document-content">{{ previewDocumentData.content }}</pre>
+          <el-empty v-else description="暂无解析正文" :image-size="68" />
+        </template>
       </div>
       <template #footer>
-        <el-button @click="showPreviewDialog = false">关闭</el-button>
-        <el-button v-if="previewDocumentData" type="primary" @click="downloadDocument(previewDocumentData)">下载</el-button>
+        <template v-if="editingContent">
+          <el-button @click="editingContent = false" :disabled="savingContent">取消编辑</el-button>
+          <el-button type="primary" :loading="savingContent" :disabled="!contentDraft.trim()" @click="saveContent">保存正文</el-button>
+        </template>
+        <template v-else>
+          <el-button @click="showPreviewDialog = false">关闭</el-button>
+          <el-button v-if="previewDocumentData && canEditDocument(previewDocumentData) && previewDocumentData.file_type !== 'asr_evidence'" @click="beginContentEdit">编辑正文</el-button>
+          <el-button
+            v-if="previewDocumentData && canEditDocument(previewDocumentData) && previewDocumentData.file_type !== 'asr_evidence'"
+            :loading="reprocessing"
+            @click="reprocessDocument"
+          >重新处理</el-button>
+          <el-button v-if="previewDocumentData && previewDocumentData.file_type !== 'asr_evidence'" type="primary" @click="downloadDocument(previewDocumentData)">下载原文件</el-button>
+        </template>
       </template>
     </el-dialog>
 
@@ -123,7 +171,8 @@
       </el-table-column>
       <el-table-column label="关联会议" width="150">
         <template #default="{ row }">
-          {{ getMeetingTitle(row.meeting_id) }}
+          <router-link v-if="row.meeting_id" :to="'/meetings/' + row.meeting_id">{{ getMeetingTitle(row.meeting_id) }}</router-link>
+          <span v-else>—</span>
         </template>
       </el-table-column>
       <el-table-column prop="department" label="部门" width="100">
@@ -134,9 +183,9 @@
       </el-table-column>
       <el-table-column label="操作" width="180">
         <template #default="{ row }">
-          <el-button size="small" @click="previewDocument(row)">预览</el-button>
-          <el-button size="small" @click="editDocument(row)">编辑</el-button>
-          <el-button size="small" type="danger" @click="remove(row.id)">删除</el-button>
+          <el-button size="small" @click="openDocument(row.id)">详情</el-button>
+          <el-button v-if="canEditDocument(row)" size="small" @click="editDocument(row)">编辑</el-button>
+          <el-button v-if="canEditDocument(row)" size="small" type="danger" @click="remove(row.id)">删除</el-button>
         </template>
       </el-table-column>
     </el-table>
@@ -151,14 +200,23 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted, computed } from 'vue'
+import { ref, reactive, onMounted, computed, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useDocumentStore } from '@/stores/document'
-import { meetingApi } from '@/api/meetings'
+import { fetchMeetingOption, fetchMeetingOptions } from '@/api/meetings'
+import AgentScopeSelect from '@/components/AgentScopeSelect.vue'
 import { documentApi } from '@/api/documents'
 import { ElMessageBox, ElMessage } from 'element-plus'
 import { config } from '@/config'
-import { Document } from '@element-plus/icons-vue'
+import { createDocumentTask, listDocumentTasks } from '@/api/tasks'
+import { useUserStore } from '@/stores/user'
 
+const route = useRoute()
+const router = useRouter()
+const user = useUserStore()
+const canWrite = computed(() => ['admin', 'user'].includes(user.userInfo?.role))
+const canEditDocument = (doc) =>
+  canWrite.value && (user.userInfo.role === 'admin' || user.userInfo.id === doc.uploader_id)
 const store = useDocumentStore()
 const page = ref(1)
 const pageSize = config.pagination.defaultPageSize
@@ -168,8 +226,8 @@ const fileTypes = config.upload.allowedExtensions.map(ext => ext.replace('.', ''
 
 const maxFileCount = computed(() => config.upload.maxFileCount)
 const acceptExtensions = computed(() => config.upload.allowedExtensions.join(','))
-const filters = reactive({ file_type: '', status: '', meeting_id: '' })
-const meetings = ref([])
+const filters = reactive({ keyword: '', file_type: '', status: '', meeting_id: undefined })
+const meetingLabels = reactive(new Map())
 
 const showUploadDialog = ref(false)
 const uploadRef = ref()
@@ -183,7 +241,18 @@ const editForm = reactive({ meeting_id: null, department: '' })
 
 const showPreviewDialog = ref(false)
 const previewDocumentData = ref(null)
-const previewContent = ref('')
+const previewError = ref('')
+const editingContent = ref(false)
+const contentDraft = ref('')
+const savingContent = ref(false)
+const relatedTasks = ref([])
+const relatedTaskPageSize = 10
+const relatedTaskPage = ref(1)
+const relatedTaskTotal = ref(0)
+const relatedTasksLoading = ref(false)
+const reprocessing = ref(false)
+const relatedTasksError = ref('')
+let previewRequest = 0
 const previewLoading = ref(false)
 
 const statusType = (s) => ({ uploaded: 'info', parsed: 'success', failed: 'danger', index_failed: 'warning' }[s] || '')
@@ -198,30 +267,47 @@ const formatSize = (b) => {
 
 function getMeetingTitle(meetingId) {
   if (!meetingId) return '-'
-  const m = meetings.value.find(m => m.id === meetingId)
-  return m ? m.title : '-'
+  return meetingLabels.get(meetingId) || `会议 #${meetingId}`
 }
 
-async function loadMeetings() {
-  try {
-    const res = await meetingApi.list({ page_size: 100 })
-    meetings.value = res.data || []
-  } catch (e) {
-    console.error('加载会议列表失败', e)
-  }
+async function meetingPage(params) {
+  const result = await fetchMeetingOptions(params)
+  for (const item of result.data) meetingLabels.set(item.id, item.label)
+  return result
+}
+
+function editableMeetingPage(params) {
+  return meetingPage({ ...params, editable_only: true })
+}
+
+async function meetingItem(id) {
+  const item = await fetchMeetingOption(id)
+  meetingLabels.set(item.id, item.label)
+  return item
+}
+
+function selectMeetingFilter(id) {
+  filters.meeting_id = id
+  return loadFirstPage()
 }
 
 function load() {
   const params = { page: page.value, page_size: pageSize }
+  if (filters.keyword.trim()) params.keyword = filters.keyword.trim()
   if (filters.file_type) params.file_type = filters.file_type
   if (filters.status) params.status = filters.status
   if (filters.meeting_id) params.meeting_id = filters.meeting_id
-  store.fetchDocuments(params)
+  return store.fetchDocuments(params).catch(() => {})
+}
+
+function loadFirstPage() {
+  page.value = 1
+  return load()
 }
 
 function resetFilters() {
-  filters.file_type = ''; filters.status = ''; filters.meeting_id = ''
-  load()
+  Object.assign(filters, { keyword: '', file_type: '', status: '', meeting_id: undefined })
+  return loadFirstPage()
 }
 
 function onFileChange(file) {
@@ -302,14 +388,16 @@ function handleUploadCancel() {
 function editDocument(doc) {
   editingDocument.value = doc
   editForm.meeting_id = doc.meeting_id
-  editForm.department = doc.department
+  editForm.department = doc.department || ''
   showEditDialog.value = true
 }
 
 async function handleEditConfirm() {
   editing.value = true
   try {
-    await documentApi.update(editingDocument.value.id, editForm)
+    const data = { meeting_id: editForm.meeting_id ?? null }
+    if (user.userInfo?.role === 'admin') data.department = editForm.department || null
+    await documentApi.update(editingDocument.value.id, data)
     ElMessage.success('更新成功')
     showEditDialog.value = false
     load()
@@ -321,31 +409,153 @@ async function handleEditConfirm() {
 }
 
 async function remove(id) {
-  await ElMessageBox.confirm('确认删除该文档？', '提示', { type: 'warning' })
-  await store.removeDocument(id)
-}
-
-async function previewDocument(doc) {
-  previewDocumentData.value = doc
-  previewContent.value = ''
-  previewLoading.value = true
-  showPreviewDialog.value = true
   try {
-    const response = await documentApi.getContent(doc.id)
-    previewContent.value = response.data.content || ''
-  } catch (e) {
-    previewContent.value = ''
-  } finally {
-    previewLoading.value = false
+    await ElMessageBox.confirm('确认删除该文档？', '提示', { type: 'warning' })
+    await store.removeDocument(id)
+    if (page.value > 1 && store.documents.length === 0) page.value--
+    await load()
+  } catch {
+    // The confirmation may be cancelled. Request failures are shown by the interceptor.
   }
 }
 
-function downloadDocument(doc) {
-  window.open(`${config.api.baseUrl}/documents/${doc.id}/download`, '_blank')
+function openDocument(id) {
+  return router.replace({ query: { ...route.query, document_id: id } })
+}
+
+function clearDocumentLink() {
+  if (showPreviewDialog.value || !route.query.document_id) return
+  const query = { ...route.query }
+  delete query.document_id
+  return router.replace({ query })
+}
+
+async function reprocessDocument() {
+  const document = previewDocumentData.value
+  const requestId = previewRequest
+  if (!document || reprocessing.value || !canEditDocument(document)) return
+  reprocessing.value = true
+  try {
+    const task = await createDocumentTask(document.id, null, true)
+    if (requestId !== previewRequest) return
+    if (task.status === 'publish_failed') {
+      ElMessage.warning('任务发布失败，可在任务队列中重发')
+    } else {
+      ElMessage.success('已提交文档处理任务')
+    }
+    await loadRelatedTasks(document.id, requestId)
+  } catch (error) {
+    if (requestId !== previewRequest) return
+    const detail = error.response?.data?.detail
+    ElMessage.error(typeof detail === 'string' ? detail : '提交文档处理任务失败')
+  } finally {
+    reprocessing.value = false
+  }
+}
+
+async function loadRelatedTasks(id, requestId, page = 1) {
+  relatedTasksLoading.value = true
+  relatedTasksError.value = ''
+  try {
+    const response = await listDocumentTasks(id, relatedTaskPageSize, (page - 1) * relatedTaskPageSize)
+    if (requestId !== previewRequest) return
+    relatedTasks.value = response.tasks
+    relatedTaskTotal.value = response.total
+    relatedTaskPage.value = page
+  } catch {
+    if (requestId === previewRequest) relatedTasksError.value = '加载处理任务失败'
+  } finally {
+    if (requestId === previewRequest) relatedTasksLoading.value = false
+  }
+}
+
+watch(() => route.query.document_id, async (id) => {
+  const requestId = ++previewRequest
+  previewDocumentData.value = null
+  relatedTasks.value = []
+  relatedTaskPage.value = 1
+  relatedTaskTotal.value = 0
+  relatedTasksLoading.value = false
+  relatedTasksError.value = ''
+  previewError.value = ''
+  editingContent.value = false
+  previewLoading.value = false
+  showPreviewDialog.value = typeof id === 'string' && /^\d+$/.test(id)
+  if (!showPreviewDialog.value) return
+  previewLoading.value = true
+  try {
+    const response = await documentApi.get(id)
+    if (requestId !== previewRequest) return
+    previewDocumentData.value = response.data
+    loadRelatedTasks(response.data.id, requestId)
+  } catch (error) {
+    if (requestId === previewRequest) {
+      previewError.value = error.response?.data?.message || '加载文档详情失败'
+    }
+  } finally {
+    if (requestId === previewRequest) previewLoading.value = false
+  }
+}, { immediate: true })
+
+function beginContentEdit() {
+  contentDraft.value = previewDocumentData.value.content || ''
+  editingContent.value = true
+}
+
+async function saveContent() {
+  if (savingContent.value || !contentDraft.value.trim()) return
+  const id = previewDocumentData.value.id
+  savingContent.value = true
+  try {
+    const response = await documentApi.updateContent(id, contentDraft.value)
+    if (previewDocumentData.value?.id === id) {
+      previewDocumentData.value = response.data
+      editingContent.value = false
+    }
+    if (response.data.status === 'index_failed') {
+      ElMessage.warning('正文已保存，索引重建失败')
+    } else {
+      ElMessage.success('正文已保存')
+    }
+    await load()
+  } catch {
+    // Keep the draft and allow another attempt.
+  } finally {
+    savingContent.value = false
+  }
+}
+
+async function downloadDocument(doc) {
+  try {
+    const blob = await documentApi.download(doc.id)
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = doc.original_filename
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  } catch {
+    // Request failures are shown by the interceptor.
+  }
 }
 
 onMounted(() => {
   load()
-  loadMeetings()
+  void meetingPage({ page: 1, page_size: 100 }).catch(() => {})
 })
 </script>
+
+<style scoped>
+.document-task-list {
+  margin: 0;
+  padding-inline-start: 1em;
+  overflow-wrap: anywhere;
+}
+
+.document-content {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.75;
+  font: inherit;
+}
+</style>

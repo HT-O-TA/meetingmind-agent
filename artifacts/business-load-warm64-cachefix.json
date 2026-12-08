@@ -1,0 +1,239 @@
+{
+  "mode": "local-lightweight",
+  "agent_backend": "synthetic 250 ms service",
+  "users": 4,
+  "host": {
+    "os": "Windows",
+    "logical_cpus": 16,
+    "python": "3.11.16"
+  },
+  "queue_peak": "client-observed accepted jobs not yet terminal; not broker depth",
+  "transport": "loopback HTTP",
+  "api_instances": 1,
+  "worker_instances": 1,
+  "retrieval": {
+    "milvus": false,
+    "rerank": false,
+    "generation": false,
+    "embedding": "local term-frequency fallback"
+  },
+  "settings": {
+    "RATE_LIMIT_RAG_COUNT": "500",
+    "RATE_LIMIT_AGENT_COUNT": "500",
+    "RATE_LIMIT_AGENT_STREAM_COUNT": "500",
+    "RATE_LIMIT_TASK_COUNT": "500",
+    "AGENT_HTTP_MAX_IN_FLIGHT": "8"
+  },
+  "results": {
+    "rag": [
+      {
+        "concurrency": 4,
+        "requests": 64,
+        "wall_seconds": 0.5,
+        "ok": 64,
+        "rate_limited": 0,
+        "capacity_rejected": 0,
+        "unexpected_error": 0,
+        "unexpected_error_rate": 0.0,
+        "successful_per_second": 128.64,
+        "elapsed_ms": {
+          "p50": 27.93,
+          "p95": 49.69
+        },
+        "citation_return_rate": 1.0,
+        "error_types": [],
+        "warmup_requests": 8
+      },
+      {
+        "concurrency": 8,
+        "requests": 64,
+        "wall_seconds": 2.38,
+        "ok": 64,
+        "rate_limited": 0,
+        "capacity_rejected": 0,
+        "unexpected_error": 0,
+        "unexpected_error_rate": 0.0,
+        "successful_per_second": 26.9,
+        "elapsed_ms": {
+          "p50": 74.28,
+          "p95": 288.45
+        },
+        "citation_return_rate": 1.0,
+        "error_types": [],
+        "warmup_requests": 8
+      }
+    ],
+    "agent": [
+      {
+        "concurrency": 4,
+        "requests": 64,
+        "wall_seconds": 4.38,
+        "ok": 64,
+        "rate_limited": 0,
+        "capacity_rejected": 0,
+        "unexpected_error": 0,
+        "unexpected_error_rate": 0.0,
+        "successful_per_second": 14.6,
+        "elapsed_ms": {
+          "p50": 277.31,
+          "p95": 292.31
+        },
+        "error_types": [],
+        "warmup_requests": 8
+      },
+      {
+        "concurrency": 8,
+        "requests": 64,
+        "wall_seconds": 3.03,
+        "ok": 64,
+        "rate_limited": 0,
+        "capacity_rejected": 0,
+        "unexpected_error": 0,
+        "unexpected_error_rate": 0.0,
+        "successful_per_second": 21.09,
+        "elapsed_ms": {
+          "p50": 277.9,
+          "p95": 296.14
+        },
+        "error_types": [],
+        "warmup_requests": 8
+      }
+    ],
+    "sse": [
+      {
+        "concurrency": 4,
+        "requests": 64,
+        "wall_seconds": 5.17,
+        "ok": 64,
+        "rate_limited": 0,
+        "capacity_rejected": 0,
+        "unexpected_error": 0,
+        "unexpected_error_rate": 0.0,
+        "successful_per_second": 12.38,
+        "elapsed_ms": {
+          "p50": 324.92,
+          "p95": 351.09
+        },
+        "first_event_ms": {
+          "p50": 324.4,
+          "p95": 350.87
+        },
+        "error_types": [],
+        "warmup_requests": 8
+      },
+      {
+        "concurrency": 8,
+        "requests": 64,
+        "wall_seconds": 2.79,
+        "ok": 64,
+        "rate_limited": 0,
+        "capacity_rejected": 0,
+        "unexpected_error": 0,
+        "unexpected_error_rate": 0.0,
+        "successful_per_second": 22.92,
+        "elapsed_ms": {
+          "p50": 343.36,
+          "p95": 359.33
+        },
+        "first_event_ms": {
+          "p50": 341.59,
+          "p95": 355.93
+        },
+        "error_types": [],
+        "warmup_requests": 8
+      }
+    ],
+    "upload_queue": [
+      {
+        "concurrency": 4,
+        "requests": 64,
+        "wall_seconds": 5.4,
+        "ok": 64,
+        "rate_limited": 0,
+        "capacity_rejected": 0,
+        "unexpected_error": 0,
+        "unexpected_error_rate": 0.0,
+        "successful_per_second": 11.85,
+        "elapsed_ms": {
+          "p50": 327.94,
+          "p95": 382.09
+        },
+        "upload_ms": {
+          "p50": 30.28,
+          "p95": 54.85
+        },
+        "enqueue_ms": {
+          "p50": 22.38,
+          "p95": 39.57
+        },
+        "task_ms": {
+          "p50": 275.57,
+          "p95": 294.19
+        },
+        "observed_outstanding_peak": 4,
+        "drain_after_last_admission_ms": 274.55,
+        "error_types": [],
+        "warmup_requests": 8
+      },
+      {
+        "concurrency": 8,
+        "requests": 64,
+        "wall_seconds": 3.52,
+        "ok": 64,
+        "rate_limited": 0,
+        "capacity_rejected": 0,
+        "unexpected_error": 0,
+        "unexpected_error_rate": 0.0,
+        "successful_per_second": 18.18,
+        "elapsed_ms": {
+          "p50": 414.08,
+          "p95": 567.04
+        },
+        "upload_ms": {
+          "p50": 66.56,
+          "p95": 82.7
+        },
+        "enqueue_ms": {
+          "p50": 44.67,
+          "p95": 66.93
+        },
+        "task_ms": {
+          "p50": 305.56,
+          "p95": 420.61
+        },
+        "observed_outstanding_peak": 8,
+        "drain_after_last_admission_ms": 269.99,
+        "error_types": [],
+        "warmup_requests": 8
+      }
+    ],
+    "mixed_cache": {
+      "requests": 100,
+      "repeated_requests": 30,
+      "outcomes": {
+        "ok": 100,
+        "rate_limited": 0,
+        "capacity_rejected": 0,
+        "unexpected_error": 0
+      },
+      "counters": {
+        "api": {
+          "hits": 0,
+          "misses": 0
+        },
+        "llm": {
+          "hits": 0,
+          "misses": 0
+        },
+        "retrieval": {
+          "hits": 0,
+          "misses": 100
+        }
+      }
+    },
+    "capacity_recovery": {
+      "agent": "ok",
+      "sse": "ok"
+    }
+  }
+}

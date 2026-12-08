@@ -1,12 +1,16 @@
 import json
 import asyncio
-from unittest.mock import AsyncMock
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock
 
 import pytest
+from fastapi import HTTPException
 
+from app.api.v1.endpoints import tasks as task_endpoints
+from app.core.exceptions import AppException
 from app.core.rabbitmq import RabbitMQManager
 from app.core.middleware import bind_task_request_id, current_request_id
-from app.services.task_queue import TaskQueueService, TaskStatus, TaskType
+from app.services.task_queue import TaskInfo, TaskQueueService, TaskStatus, TaskType
 
 
 class FakePublisher:
@@ -145,6 +149,98 @@ async def test_task_status_and_listing_are_owner_scoped(fake_redis):
     assert await service.list_tasks(user_id=8) == []
     assert await service.cancel_task(task.task_id, user_id=8) is False
     assert len(await service.list_tasks(user_id=7)) == 1
+
+
+@pytest.mark.asyncio
+async def test_document_task_pagination_matches_older_and_legacy_results(fake_redis):
+    service = TaskQueueService(redis_client=fake_redis)
+    for number in range(105):
+        await service._save_task(TaskInfo(
+            task_id=f"new-{number:03}", task_type="document_process", status="pending",
+            user_id=7, created_at="2026-12-02", payload={"document_id": 2},
+        ))
+    for task in (
+        TaskInfo("current", "document_process", "pending", user_id=7,
+                 created_at="2026-12-01", payload={"document_id": 1}),
+        TaskInfo("legacy", "audio_transcribe", "completed", user_id=7,
+                 created_at="2026-11-01", result={"evidence_document_id": "1"}),
+        TaskInfo("private", "document_process", "pending", user_id=8,
+                 created_at="2026-12-01", payload={"document_id": 1}),
+    ):
+        await service._save_task(task)
+
+    options = {"task_type": None, "status": None, "limit": 1, "user_id": 7}
+    first, total = await service.list_document_tasks(1, offset=0, **options)
+    second, second_total = await service.list_document_tasks(1, offset=1, **options)
+    assert [task.task_id for task in first + second] == ["current", "legacy"]
+    assert total == second_total == 2
+
+
+@pytest.mark.asyncio
+async def test_global_task_endpoint_pages_beyond_latest_hundred(fake_redis, monkeypatch):
+    service = TaskQueueService(redis_client=fake_redis)
+    monkeypatch.setattr(task_endpoints, "task_queue_service", service)
+    for number in range(103):
+        await service._save_task(TaskInfo(
+            task_id=f"own-{number:03}", task_type="document_process", status="pending",
+            user_id=7, created_at="2026-12-02",
+        ))
+    await service._save_task(TaskInfo(
+        task_id="other", task_type="document_process", status="pending",
+        user_id=8, created_at="2026-12-02",
+    ))
+    page = await task_endpoints.list_tasks(
+        task_type="document_process", status="pending", limit=2, document_id=None,
+        offset=101, db=None, current_user=SimpleNamespace(id=7),
+    )
+    assert page.total == 103
+    assert [task.task_id for task in page.tasks] == ["own-001", "own-000"]
+
+
+@pytest.mark.asyncio
+async def test_document_reprocess_blocks_active_vector_task_from_another_operator(fake_redis, monkeypatch):
+    service = TaskQueueService(redis_client=fake_redis)
+    monkeypatch.setattr(task_endpoints, "task_queue_service", service)
+    enqueue = AsyncMock()
+    monkeypatch.setattr(task_endpoints, "create_document_process_task", enqueue)
+    db = SimpleNamespace(get=AsyncMock(return_value=SimpleNamespace(
+        uploader_id=7, deleted_at=None, file_type="txt",
+    )))
+    await service._save_task(TaskInfo(
+        task_id="vector", task_type="vector_embed", status="processing",
+        user_id=8, payload={"document_id": 42},
+    ))
+    with pytest.raises(HTTPException) as denied:
+        await task_endpoints.create_document_task(
+            task_endpoints.CreateTaskRequest(document_id=42, reprocess=True),
+            current_user=SimpleNamespace(id=7, role="user"),
+            idempotency_key=None, db=db,
+        )
+    assert denied.value.status_code == 409
+    db.get.assert_awaited_once_with(task_endpoints.Document, 42, with_for_update=True)
+    enqueue.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_document_task_list_checks_document_access_before_fetching_tasks(monkeypatch):
+    document = SimpleNamespace(uploader_id=8, department="Other", is_public=False)
+    result = Mock()
+    result.scalar_one_or_none.return_value = document
+    db = SimpleNamespace(execute=AsyncMock(return_value=result))
+    caller = SimpleNamespace(id=7, role="user", department="Mine")
+    listing = AsyncMock(return_value=([], 0))
+    monkeypatch.setattr(task_endpoints.task_queue_service, "list_document_tasks", listing)
+    options = dict(task_type=None, status=None, limit=10, document_id=1, offset=0, current_user=caller, db=db)
+
+    with pytest.raises(AppException) as denied:
+        await task_endpoints.list_tasks(**options)
+    assert denied.value.code == 403
+    listing.assert_not_awaited()
+
+    document.department = caller.department
+    response = await task_endpoints.list_tasks(**options)
+    assert response.total == 0
+    listing.assert_awaited_once_with(1, task_type=None, status=None, limit=10, offset=0, user_id=7)
 
 
 @pytest.mark.asyncio

@@ -1,5 +1,7 @@
 """LLM 服务封装"""
 import asyncio
+import json
+import re
 import uuid
 from typing import Any, Dict, List, Mapping, Optional
 from openai import AsyncOpenAI, RateLimitError
@@ -38,6 +40,7 @@ class LLMService:
         self.last_budget_snapshot: Optional[Dict[str, Any]] = None
         self.last_budget_decision: Optional[Dict[str, Any]] = None
         self.last_context_manifest: Optional[Dict[str, Any]] = None
+        self.last_rag_cache_hit = False
         self.context_assembler = ContextAssembler()
 
     def _create_client(self, api_key: str, base_url: str) -> AsyncOpenAI:
@@ -113,6 +116,10 @@ class LLMService:
         self.last_budget_decision = ledger.fail(decision_id, error)
         self.last_budget_snapshot = ledger.snapshot()
 
+    async def aclose(self) -> None:
+        if self.client is not None:
+            await self.client.close()
+
     async def chat(
         self,
         messages: List[Dict],
@@ -121,6 +128,7 @@ class LLMService:
         max_tokens: Optional[int] = None,
         api_key: Optional[str] = None,
         api_base: Optional[str] = None,
+        retry_rate_limits: bool = True,
     ) -> str:
         """
         调用 LLM 对话接口
@@ -206,7 +214,8 @@ class LLMService:
 
         # 主路径：指数退避重试，专门处理 Rate Limit（429）
         last_error = None
-        for attempt in range(_LLM_MAX_RETRIES):
+        max_attempts = _LLM_MAX_RETRIES if retry_rate_limits else 1
+        for attempt in range(max_attempts):
             try:
                 response = await self._provider_circuit(settings.LLM_API_BASE).call(
                     self._get_client().chat.completions.create,
@@ -226,8 +235,8 @@ class LLMService:
                 raise
             except RateLimitError as e:
                 last_error = e
-                if attempt == _LLM_MAX_RETRIES - 1:
-                    app_logger.error(f"[LLMService] Rate limit exceeded after {_LLM_MAX_RETRIES} retries: {e}")
+                if attempt == max_attempts - 1:
+                    app_logger.warning("LLM rate limited after {} attempt(s)", max_attempts)
                     fail_retry_reservations(e)
                     self._fail_budget(ledger, decision_id, e)
                     raise
@@ -260,6 +269,7 @@ class LLMService:
                 try:
                     await asyncio.sleep(wait)
                 except asyncio.CancelledError as cancel_error:
+                    fail_retry_reservations(cancel_error)
                     self._fail_budget(ledger, decision_id, cancel_error)
                     raise
 
@@ -284,7 +294,10 @@ class LLMService:
         max_tokens: Optional[int] = None,
         api_key: Optional[str] = None,
         api_base: Optional[str] = None,
-    ) -> str:
+        structured: bool = False,
+        response_cache_scope: Optional[Dict[str, Any]] = None,
+        validate_cached_response=None,
+    ) -> str | tuple[str, Dict[str, Any]]:
         """
         基于上下文生成回答（RAG 问答）
 
@@ -322,19 +335,64 @@ class LLMService:
 例如 ref:retrieval:0 对应 [1]，ref:retrieval:1 对应 [2]。
 只能引用上方实际出现的 ref，不要为缺失的证据编造编号。"""
 
+        if structured:
+            user_message += (
+                '\n只输出 JSON 对象，格式为 {"answer":"回答正文 [1]",'
+                '"citations":[{"citation_id":"[1]","quote":"可在该片段定位的原文短句"}]}。'
+                '正文使用的每个引用编号必须恰好有一条对应记录。无引用时使用空数组。'
+            )
+            if (model or settings.LLM_MODEL).lower().startswith("qwen3-"):
+                user_message += "\n/no_think"
+
         messages = [
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": user_message},
         ]
 
-        return await self.chat(
+        self.last_rag_cache_hit = False
+        cache_config = None
+        if structured and response_cache_scope and validate_cached_response and not (api_key or api_base):
+            from app.core.cache import llm_cache_get, llm_cache_set
+
+            cache_config = {
+                "contract": "rag-validated-v1",
+                "scope": response_cache_scope,
+                "provider": settings.LLM_PROVIDER,
+                "base_url": settings.LLM_API_BASE,
+                "model": model or settings.LLM_MODEL,
+                "temperature": settings.LLM_TEMPERATURE if temperature is None else temperature,
+                "max_output": settings.LLM_MAX_TOKENS if max_tokens is None else max_tokens,
+            }
+            cache_prompt = json.dumps(messages, ensure_ascii=False, sort_keys=True)
+            try:
+                async with asyncio.timeout(0.25):
+                    cached = await llm_cache_get(cache_prompt, cache_config)
+            except TimeoutError:
+                cached = None
+            if cached is not None and validate_cached_response(cached, assembly.manifest):
+                self.last_rag_cache_hit = True
+                self.last_budget_snapshot = None
+                self.last_budget_decision = None
+                return cached, assembly.manifest
+
+        answer = await self.chat(
             messages=messages,
             model=model,
             temperature=temperature,
             max_tokens=max_tokens,
             api_key=api_key,
             api_base=api_base,
+            **({"retry_rate_limits": False} if structured else {}),
         )
+        if structured and isinstance(answer, str):
+            answer = re.sub(r"^\s*<think>\s*</think>\s*", "", answer, count=1)
+        if cache_config is not None and validate_cached_response(answer, assembly.manifest):
+            try:
+                async with asyncio.timeout(0.25):
+                    await llm_cache_set(cache_prompt, answer, cache_config)
+            except TimeoutError:
+                pass
+        return (answer, assembly.manifest) if structured else answer
 
     async def generate_text(self, prompt: str, **kwargs) -> str:
         """

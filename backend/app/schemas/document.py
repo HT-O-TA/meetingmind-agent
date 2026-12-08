@@ -23,3 +23,7 @@ class DocumentOut(BaseModel):
     department: Optional[str]
     is_public: Optional[bool] = None
     created_at: datetime
+
+
+class DocumentDetail(DocumentOut):
+    content: Optional[str] = None

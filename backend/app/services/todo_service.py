@@ -8,7 +8,7 @@ from app.schemas.todo import TodoCreate, TodoUpdate
 from app.core.exceptions import AppException
 from app.core.cache import cache_get, cache_set, cache_delete_pattern
 from app.utils.cache_utils import make_cache_key
-from app.core.security import is_admin_user, require_write_user
+from app.core.security import is_admin_user, require_write_user, user_role_value
 from datetime import datetime
 import math
 
@@ -69,9 +69,23 @@ class TodoService:
             query = query.where(TodoItem.priority == priority)
 
         total = (await self.db.execute(select(func.count()).select_from(query.subquery()))).scalar()
-        query = query.order_by(TodoItem.created_at.desc()).offset((page - 1) * page_size).limit(page_size)
+        query = query.order_by(TodoItem.created_at.desc(), TodoItem.id.desc()).offset((page - 1) * page_size).limit(page_size)
         todos = (await self.db.execute(query)).scalars().all()
         return todos, total, math.ceil(total / page_size) if total else 0
+
+    async def writable_ids(self, todos: list[TodoItem], user: User) -> set[int]:
+        if not todos or user_role_value(user) == "readonly":
+            return set()
+        if is_admin_user(user):
+            return {todo.id for todo in todos}
+        statement = self._access_query(user, write=True).with_only_columns(TodoItem.id)
+        result = await self.db.scalars(statement.where(TodoItem.id.in_([todo.id for todo in todos])))
+        return set(result.all())
+
+    async def export_rows(self, meeting_id: int, user: User) -> list[TodoItem]:
+        query = self._access_query(user).where(TodoItem.meeting_id == meeting_id)
+        result = await self.db.scalars(query.order_by(TodoItem.created_at, TodoItem.id))
+        return list(result.all())
 
     async def _invalidate_stats(self, meeting_id: int = None):
         await cache_delete_pattern("todos:stats:*")
@@ -104,7 +118,10 @@ class TodoService:
 
     async def update(self, todo_id: int, data: TodoUpdate, user: User) -> TodoItem:
         todo = await self.get_for_user(todo_id, user, write=True)
-        for field, value in data.model_dump(exclude_none=True).items():
+        updates = data.model_dump(exclude_none=True)
+        for field in {"due_date", "description", "assignee_name"} & data.model_fields_set:
+            updates[field] = getattr(data, field)
+        for field, value in updates.items():
             setattr(todo, field, value)
         if data.status == "done" and not todo.completed_at:
             todo.completed_at = datetime.utcnow()

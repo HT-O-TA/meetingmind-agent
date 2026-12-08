@@ -13,6 +13,7 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
+from app.services import token_budget_ledger
 
 
 BACKEND_ROOT = Path(__file__).resolve().parents[2]
@@ -92,7 +93,8 @@ class TestRAGServiceContract(unittest.IsolatedAsyncioTestCase):
                 ),
             ),
             "app.schemas.rag": _module(
-                "app.schemas.rag", Citation=FakeSchema, RAGResult=FakeSchema
+                "app.schemas.rag", Citation=FakeSchema, RAGResult=FakeSchema,
+                CitationAnchor=FakeSchema, ModelRAGAnswer=FakeSchema,
             ),
             "app.core.logger": _module(
                 "app.core.logger", app_logger=MagicMock()
@@ -100,6 +102,7 @@ class TestRAGServiceContract(unittest.IsolatedAsyncioTestCase):
             "app.core.config": _module(
                 "app.core.config", settings=self.settings
             ),
+            "app.services.token_budget_ledger": token_budget_ledger,
         })
         self.rag_module = _load_service(
             "rag_service.py", "rag_service_contract_target", stubs

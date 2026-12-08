@@ -28,8 +28,9 @@ async def list_todos(
     todos, total, total_pages = await svc.list_todos(
         page, page_size, meeting_id, status, assignee_name, priority, current_user
     )
+    writable_ids = await svc.writable_ids(todos, current_user)
     return PageResponse(
-        data=[TodoOut.model_validate(t) for t in todos],
+        data=[TodoOut.model_validate(t).model_copy(update={"can_edit": t.id in writable_ids}) for t in todos],
         total=total, page=page, page_size=page_size, total_pages=total_pages,
     )
 
@@ -45,7 +46,7 @@ async def create_todo(
         await MeetingService(db).get_for_user(data.meeting_id, current_user, write=True)
     svc = TodoService(db)
     todo = await svc.create(data, assignee_id=current_user.id if data.meeting_id is None else None)
-    return Response.created(TodoOut.model_validate(todo))
+    return Response.created(TodoOut.model_validate(todo).model_copy(update={"can_edit": True}))
 
 
 @router.post("/bulk", response_model=Response)
@@ -59,7 +60,7 @@ async def bulk_create_todos(
         await MeetingService(db).get_for_user(meeting_id, current_user, write=True)
     svc = TodoService(db)
     todos = await svc.bulk_create(data, assignee_id=current_user.id)
-    return Response.created([TodoOut.model_validate(t) for t in todos])
+    return Response.created([TodoOut.model_validate(t).model_copy(update={"can_edit": True}) for t in todos])
 
 
 @router.get("/summary/stats", response_model=Response)
@@ -81,7 +82,8 @@ async def get_todo(
 ):
     svc = TodoService(db)
     todo = await svc.get_for_user(todo_id, current_user)
-    return Response.ok(TodoOut.model_validate(todo))
+    writable_ids = await svc.writable_ids([todo], current_user)
+    return Response.ok(TodoOut.model_validate(todo).model_copy(update={"can_edit": todo_id in writable_ids}))
 
 
 @router.put("/{todo_id}", response_model=Response)
@@ -94,7 +96,7 @@ async def update_todo(
     require_write_user(current_user)
     svc = TodoService(db)
     todo = await svc.update(todo_id, data, current_user)
-    return Response.ok(TodoOut.model_validate(todo))
+    return Response.ok(TodoOut.model_validate(todo).model_copy(update={"can_edit": True}))
 
 
 @router.delete("/{todo_id}", response_model=Response)

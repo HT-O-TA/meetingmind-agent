@@ -5,6 +5,7 @@ from typing import List, Dict, Any, Optional
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.logger import app_logger
+from app.core.exceptions import AppException
 from app.models.feedback import (
     Feedback, BadCase, ImprovementRecord,
     FeedbackType, BadCaseCategory, ResolutionStatus
@@ -54,26 +55,38 @@ class FeedbackService:
     
     async def _auto_create_bad_case(self, feedback: Feedback) -> Optional[BadCase]:
         """自动创建 Bad Case"""
-        # 判断分类
-        category = self._determine_category(feedback)
-        
+        return await self.promote_feedback(
+            feedback.feedback_id, self._determine_category(feedback),
+            priority="high" if (feedback.rating is not None and feedback.rating <= 2) else "medium",
+        )
+
+    async def promote_feedback(
+        self, feedback_id: str, category: BadCaseCategory,
+        *, priority: str, expected_output: str | None = None,
+    ) -> BadCase:
+        result = await self.db.execute(
+            select(Feedback).where(Feedback.feedback_id == feedback_id)
+            .with_for_update().execution_options(populate_existing=True)
+        )
+        feedback = result.scalar_one_or_none()
+        if feedback is None:
+            raise AppException("反馈不存在", 404)
+        if feedback.bad_case_id is not None:
+            existing = await self.db.get(BadCase, feedback.bad_case_id)
+            if existing is not None:
+                return existing
         bad_case = BadCase(
             bad_case_id=f"bc_{uuid.uuid4().hex}",
             category=category,
-            input_text=feedback.input_text,
-            actual_output=feedback.output_text,
-            priority="high" if (feedback.rating is not None and feedback.rating <= 2) else "medium"
+            input_text=feedback.input_text or "",
+            actual_output=feedback.output_text or "",
+            priority=priority,
+            expected_output=expected_output,
         )
-        
         self.db.add(bad_case)
-        await self.db.commit()
-        await self.db.refresh(bad_case)
-        
-        # 关联反馈
+        await self.db.flush()
         feedback.bad_case_id = bad_case.id
         await self.db.commit()
-        
-        app_logger.info(f"[Feedback] 自动创建 Bad Case: {bad_case.bad_case_id}")
         return bad_case
     
     def _determine_category(self, feedback: Feedback) -> BadCaseCategory:
@@ -123,6 +136,11 @@ class FeedbackService:
         )
         return result.scalars().first()
     
+    async def get_case_source_feedback(self, case_id: int) -> Feedback | None:
+        return await self.db.scalar(
+            select(Feedback).where(Feedback.bad_case_id == case_id).order_by(Feedback.id).limit(1)
+        )
+
     async def get_bad_cases(
         self,
         category: Optional[BadCaseCategory] = None,
@@ -145,6 +163,14 @@ class FeedbackService:
         
         result = await self.db.execute(query)
         return result.scalars().all()
+
+    async def get_improvements(self, bad_case_id: int) -> List[ImprovementRecord]:
+        result = await self.db.execute(
+            select(ImprovementRecord)
+            .where(ImprovementRecord.bad_case_id == bad_case_id)
+            .order_by(ImprovementRecord.implemented_at.desc(), ImprovementRecord.id.desc())
+        )
+        return list(result.scalars().all())
     
     async def update_bad_case(
         self,

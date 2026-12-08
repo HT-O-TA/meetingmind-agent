@@ -7,6 +7,7 @@
 4. 可扩展：支持语义多任务检测轨道
 """
 import asyncio
+import re
 import time
 from typing import Optional, List, Dict, Any, Tuple
 from app.agents.state import (
@@ -37,6 +38,20 @@ TASK_KEYWORDS = {
     },
 }
 
+_CLOSED_REQUESTS = {
+    "查看会议纪要": TaskType.MINUTES,
+    "查看本次会议纪要": TaskType.MINUTES,
+    "列出待办": TaskType.TODO,
+    "列出本次会议待办": TaskType.TODO,
+}
+_DIRECT_WORKFLOWS = {
+    TaskType.QA: WorkflowType.SIMPLE_QA,
+    TaskType.MINUTES: WorkflowType.MINUTES,
+    TaskType.TODO: WorkflowType.TODO,
+    TaskType.CONTROVERSY: WorkflowType.CONTROVERSY,
+}
+_ACTION_REQUEST = re.compile(r"(?:创建|新建|删除|修改|更新|发送|提交).{0,12}(?:工单|待办|日程|消息|邮件)")
+
 
 class IntentRouter:
     """统一意图路由 - 单一入口，明确优先级"""
@@ -62,6 +77,45 @@ class IntentRouter:
             complexity_confidence_threshold
             if complexity_confidence_threshold is not None
             else settings.ROUTE_COMPLEXITY_CONFIDENCE_THRESHOLD
+        )
+
+    async def route_layered(self, question: str, llm_service=None, *, meeting_id=None) -> RouteDecision:
+        closed = self.route_closed_request(question, meeting_id)
+        if closed is not None:
+            return closed
+        if self._is_greeting(question) or self._semantic_task_classifier is None:
+            return await self.route(question, llm_service)
+
+        complexity = self._fallback_complexity(question)
+        if not complexity.get("is_multi_task") and not _ACTION_REQUEST.search(question):
+            try:
+                intent = await asyncio.to_thread(self._semantic_task_classifier.detect_confident, question)
+            except Exception:
+                return await self.route(question, llm_service)
+            if intent in _DIRECT_WORKFLOWS:
+                return self._layer_decision(intent, "lightweight_classifier")
+        return self._layer_decision(TaskType.MULTI, "complex_workflow")
+
+    @classmethod
+    def route_closed_request(cls, question: str, meeting_id: int | None) -> RouteDecision | None:
+        task = _CLOSED_REQUESTS.get(question.strip().rstrip("。！")) if meeting_id else None
+        return cls._layer_decision(task, "rule_gate") if task else None
+
+    @staticmethod
+    def _layer_decision(task: TaskType, layer: str) -> RouteDecision:
+        complex_task = layer == "complex_workflow"
+        level = ComplexityLevel.AGENT if complex_task else ComplexityLevel.RETRIEVAL
+        tier, model = get_model_router().select(task, level)
+        return RouteDecision(
+            workflow_type=WorkflowType.COMPLEX if complex_task else _DIRECT_WORKFLOWS[task],
+            task_type=task, complexity_level=level,
+            complexity_score=0.9 if complex_task else 0.4,
+            confidence=0.0 if complex_task else (1.0 if layer == "rule_gate" else 0.8),
+            reason=layer, decision_trace=[layer],
+            model_tier=tier, model_name=model,
+            requires_retrieval=True, requires_reasoning=complex_task,
+            is_multi_task=complex_task, rule_matched=layer == "rule_gate",
+            execution_mode=ExecutionMode.PLAN_EXECUTE if complex_task else ExecutionMode.DETERMINISTIC,
         )
 
     async def route(

@@ -36,7 +36,7 @@ class ConfirmationResumeRequest(BaseModel):
 router = APIRouter(tags=["Agent"])
 
 # AgentService/ToolManager/VectorSearchService 都持有请求级依赖，禁止跨请求复用。
-# 只共享不持有 db session 的有界短期会话容器。
+# 进程内容器保留给任务空间管理，会话上下文通过 Redis 在进程间共享。
 _memory_store = SessionMemoryStore(max_sessions=1000, max_raw_turns=10)
 
 
@@ -45,13 +45,14 @@ async def get_agent_service(
     vector_search_service: VectorSearchService,
     enable_human_in_the_loop: bool = False,
 ) -> AgentService:
-    """构造请求级 AgentService；只有短期记忆容器跨请求共享。"""
+    """构造请求级 AgentService。"""
     return AgentService(
         llm_service=llm_service,
         vector_search_service=vector_search_service,
         enable_human_in_the_loop=enable_human_in_the_loop,
         max_short_term_turns=10,
         memory_store=_memory_store,
+        shared_session_history=True,
     )
 
 
@@ -66,6 +67,7 @@ class AgentQueryRequest(BaseModel):
     """
     question: str = Field(min_length=1, max_length=20000)
     meeting_id: Optional[int] = None
+    profile_meeting_ids: list[Annotated[int, Field(gt=0)]] = Field(default_factory=list, max_length=5)
     document_ids: Optional[List[int]] = None
     session_id: Optional[str] = Field(default=None, min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
     conversation_id: Optional[str] = Field(default=None, min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
@@ -121,6 +123,7 @@ async def agent_query(
         meeting_id=request.meeting_id,
         task_id=request.task_id,
         access_scope=AccessContext.from_user(current_user).cache_scope(),
+        profile_meeting_ids=tuple(request.profile_meeting_ids),
     )
 
     app_logger.info(f"[API] Agent查询 - thread_id: {context.thread_id}")
@@ -201,8 +204,11 @@ async def agent_query_stream(
                 event_type = "progress"
                 data = {
                     "phase": data.get("phase"),
+                    "agent_id": data.get("agent_id"),
                     "action": data.get("action"),
                     "step": data.get("step"),
+                    "detail": data.get("thought"),
+                    "observation": data.get("observation"),
                 }
             await queue.put({"type": event_type, "data": data})
 
@@ -220,6 +226,7 @@ async def agent_query_stream(
             meeting_id=request.meeting_id,
             task_id=request.task_id,
             access_scope=AccessContext.from_user(current_user).cache_scope(),
+            profile_meeting_ids=tuple(request.profile_meeting_ids),
         )
 
         app_logger.info(f"[API] Agent流式查询 - thread_id: {context.thread_id}")
@@ -345,6 +352,7 @@ async def agent_batch_query(
                 "confirmation_status": r.confirmation_status,
                 "policy_results": r.policy_results,
                 "answer": r.answer,
+                "citations": r.citations,
                 "error": r.error,
                 "budget_ledger": r.budget_ledger,
                 "context_manifest": r.context_manifest,

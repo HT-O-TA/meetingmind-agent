@@ -15,9 +15,11 @@ const routes = [
       { path: 'documents', component: () => import('@/views/DocumentList.vue') },
       { path: 'tasks', component: () => import('@/views/TaskQueuePage.vue') },
       { path: 'feedback', component: () => import('@/views/BadCasePage.vue'), meta: { requiresAdmin: true } },
+      { path: 'users', component: () => import('@/views/UserAdminPage.vue'), meta: { requiresAdmin: true } },
       { path: 'query', component: () => import('@/views/QueryPage.vue') },
       { path: 'agent', component: () => import('@/views/AgentDemo.vue') },
-      { path: 'trace', component: () => import('@/views/TracePage.vue'), meta: { requiresAdmin: true } },
+      { path: 'tool-audits', component: () => import('@/views/ToolAuditPage.vue') },
+      { path: 'trace', component: () => import('@/views/TracePage.vue'), meta: { requiresAdmin: true, requiresTrace: true } },
     ],
   },
 ]
@@ -42,7 +44,7 @@ router.beforeEach((to, from, next) => {
 
   if (to.meta.requiresAdmin) {
     const userInfo = JSON.parse(localStorage.getItem('userInfo') || 'null')
-    if (userInfo?.role !== 'admin') {
+    if (userInfo?.role !== 'admin' || (to.meta.requiresTrace && !userInfo.trace_available)) {
       next('/meetings')
       return
     }

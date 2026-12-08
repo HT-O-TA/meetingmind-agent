@@ -1,0 +1,68 @@
+﻿[
+    {
+        "id":  "gold-pilot-045",
+        "all_claims_supported":  false,
+        "rationale":  "utt:2—3是发言者以“我觉得”“我始终认为”表达的个人教育主张；答案将其写成“会议认为”，缺乏会议共识佐证。"
+    },
+    {
+        "id":  "gold-pilot-046",
+        "all_claims_supported":  false,
+        "rationale":  "seg:2:utt:0明确是“我个人认为”规划宜早，答案升格为“会议认为”；可见片段没有共识确认。其余主线和家长困难有对应依据。"
+    },
+    {
+        "id":  "gold-pilot-047",
+        "all_claims_supported":  true,
+        "rationale":  "utt:0—5未出现机器人区别的讨论；utt:2明确提到虚拟人类长期共存及共存形式待了解，答案准确限定于上下文。"
+    },
+    {
+        "id":  "gold-pilot-048",
+        "all_claims_supported":  false,
+        "rationale":  "utt:0说科学家防御、攻击的想象抵消一些可能事件，不能直接推出AI好坏影响往往相互抵消；答案作了更强的一般化断言。"
+    },
+    {
+        "id":  "gold-pilot-049",
+        "all_claims_supported":  true,
+        "rationale":  "seg:2:utt:0支持长期共存与形式待探讨；seg:13:utt:0—2支持非生物意义上的人与陪伴、精神支持；可见片段确无明确整体结论。"
+    },
+    {
+        "id":  "gold-pilot-050",
+        "all_claims_supported":  true,
+        "rationale":  "utt:0—1支持题目及引导主体角度，utt:2—4支持约谈监管、贴近农村群众和正能量方向，utt:5支持高校跟踪调研总结与理论支撑。"
+    },
+    {
+        "id":  "gold-pilot-051",
+        "all_claims_supported":  true,
+        "rationale":  "seg:0—1支持2021年江苏C卷第三题及融媒体工作人员、政府引导角度；seg:2:utt:0、7支持贴近群众实际和以幽默短视频传播正能量。"
+    },
+    {
+        "id":  "gold-pilot-052",
+        "all_claims_supported":  false,
+        "rationale":  "utt:1原文为“自学、数学转学”，片段内没有“互学、展学”的片段内佐证；答案无提示地将其确定为互学、展学，属于未获佐证的ASR修正。"
+    },
+    {
+        "id":  "gold-pilot-053",
+        "all_claims_supported":  true,
+        "rationale":  "utt:2的系统化培训课程支持课程设计系统性，utt:3支持研训结合与任务实践，utt:4—5直接支持课堂变化、科研提升和区域均衡发展。"
+    },
+    {
+        "id":  "gold-pilot-054",
+        "all_claims_supported":  false,
+        "rationale":  "seg:6:utt:2仅见“扎攻中国”，答案直接修正为“扎根中国”，其他给定片段没有独立佐证；该确定性ASR修正未获支持。"
+    },
+    {
+        "id":  "gold-pilot-055",
+        "all_claims_supported":  true,
+        "rationale":  "utt:2支持刘岩为小米游戏商务负责人并提到14年开始相关工作；给定片段未展开云游戏考察，答案准确说明可见范围。"
+    },
+    {
+        "id":  "gold-pilot-056",
+        "all_claims_supported":  false,
+        "rationale":  "seg:24:utt:2仅见“Metaverse的披露”，无入口的片段内佐证；且“我们坚定地相信”被写成会议共同看法，seg:16也未明确证明并非缺乏独特场景。"
+    },
+    {
+        "id":  "gold-pilot-057",
+        "all_claims_supported":  true,
+        "rationale":  "utt:0提出两秒与20年的错配观点，utt:1明确回应维度不同和跨地域传递资源，utt:2—3支持自动化陪伴及教育普惠。"
+    }
+]
+

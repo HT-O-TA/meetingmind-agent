@@ -1,5 +1,11 @@
 <template>
   <div>
+    <div class="todo-scope">
+      <AgentScopeSelect :model-value="meetingId" :fetch-page="fetchMeetingOptions" :fetch-item="fetchMeetingOption"
+        item-label="会议" placeholder="筛选会议" @update:model-value="selectMeeting" />
+      <router-link v-if="meetingId" :to="'/meetings/' + meetingId">返回当前会议</router-link>
+    </div>
+    <el-alert v-if="invalidScope" title="会议 ID 无效，请重新选择会议" type="warning" :closable="false" />
     <!-- 统计卡片 -->
     <el-row :gutter="12" style="margin-bottom:16px">
       <el-col :span="6" v-for="item in statCards" :key="item.label">
@@ -14,7 +20,7 @@
     <el-card shadow="never" style="margin-bottom:16px">
       <el-row :gutter="12" align="middle">
         <el-col :span="5">
-          <el-select v-model="filters.status" placeholder="状态筛选" clearable style="width:100%" @change="load">
+          <el-select v-model="filters.status" placeholder="状态筛选" clearable style="width:100%" @change="loadFirstPage">
             <el-option label="待处理" value="pending" />
             <el-option label="进行中" value="in_progress" />
             <el-option label="已完成" value="done" />
@@ -22,21 +28,21 @@
           </el-select>
         </el-col>
         <el-col :span="5">
-          <el-select v-model="filters.priority" placeholder="优先级" clearable style="width:100%" @change="load">
+          <el-select v-model="filters.priority" placeholder="优先级" clearable style="width:100%" @change="loadFirstPage">
             <el-option label="高" value="high" />
             <el-option label="中" value="medium" />
             <el-option label="低" value="low" />
           </el-select>
         </el-col>
         <el-col :span="6">
-          <el-input v-model="filters.assignee_name" placeholder="负责人搜索" clearable @keyup.enter="load" />
+          <el-input v-model="filters.assignee_name" placeholder="负责人搜索" clearable @keyup.enter="loadFirstPage" />
         </el-col>
         <el-col :span="4">
-          <el-button type="primary" @click="load">查询</el-button>
+          <el-button type="primary" @click="loadFirstPage">查询</el-button>
           <el-button @click="resetFilters">重置</el-button>
         </el-col>
         <el-col :span="4" style="text-align:right">
-          <el-button type="primary" @click="showDialog = true">新增待办</el-button>
+          <el-button v-if="canCreate" type="primary" @click="showDialog = true">新增待办</el-button>
         </el-col>
       </el-row>
     </el-card>
@@ -63,9 +69,11 @@
       </el-table-column>
       <el-table-column label="操作" width="180">
         <template #default="{ row }">
-          <el-button size="small" type="success" :disabled="row.status === 'done'" @click="markDone(row)">完成</el-button>
-          <el-button size="small" @click="openEdit(row)">编辑</el-button>
-          <el-button size="small" type="danger" @click="remove(row.id)">删除</el-button>
+          <template v-if="row.can_edit">
+            <el-button size="small" type="success" :disabled="row.status === 'done'" @click="markDone(row)">完成</el-button>
+            <el-button size="small" @click="openEdit(row)">编辑</el-button>
+            <el-button size="small" type="danger" @click="remove(row.id)">删除</el-button>
+          </template>
         </template>
       </el-table-column>
     </el-table>
@@ -107,11 +115,27 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, computed, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useTodoStore } from '@/stores/todo'
+import { useUserStore } from '@/stores/user'
+import { fetchMeetingOption, fetchMeetingOptions, meetingApi } from '@/api/meetings'
+import AgentScopeSelect from '@/components/AgentScopeSelect.vue'
 import { ElMessageBox } from 'element-plus'
 
 const store = useTodoStore()
+const user = useUserStore()
+const route = useRoute()
+const router = useRouter()
+const meetingId = computed(() => {
+  const raw = route.query.meeting_id
+  const id = typeof raw === 'string' && /^\d+$/.test(raw) ? Number(raw) : NaN
+  return Number.isSafeInteger(id) && id > 0 ? id : undefined
+})
+const meetingWrite = ref(false)
+const invalidScope = computed(() => route.query.meeting_id !== undefined && !meetingId.value)
+const canCreate = computed(() => !invalidScope.value && ['admin', 'user'].includes(user.userInfo?.role) &&
+  (!meetingId.value || meetingWrite.value))
 const page = ref(1)
 const pageSize = 20
 const showDialog = ref(false)
@@ -133,18 +157,38 @@ const statusType = (s) => ({ pending: 'info', in_progress: 'warning', done: 'suc
 const statusLabel = (s) => ({ pending: '待处理', in_progress: '进行中', done: '已完成', cancelled: '已取消' }[s] || s)
 const formatDate = (d) => new Date(d).toLocaleString('zh-CN')
 
-function load() {
+async function load() {
+  if (invalidScope.value) return
+  const scope = meetingId.value
+  const requestedPage = page.value
   const params = { page: page.value, page_size: pageSize }
+  if (scope) params.meeting_id = scope
   if (filters.status) params.status = filters.status
   if (filters.priority) params.priority = filters.priority
   if (filters.assignee_name) params.assignee_name = filters.assignee_name
-  store.fetchTodos(params)
-  store.fetchStats()
+  await Promise.all([store.fetchTodos(params), store.fetchStats(scope)])
+  if (scope === meetingId.value && requestedPage === page.value) {
+    const limit = Math.max(1, Math.ceil(store.total / pageSize))
+    if (page.value > limit) {
+      page.value = limit
+      await load()
+    }
+  }
+}
+
+function loadFirstPage() {
+  page.value = 1
+  return load()
+}
+
+function selectMeeting(id) {
+  return router.replace({ query: id ? { ...route.query, meeting_id: id } :
+    Object.fromEntries(Object.entries(route.query).filter(([key]) => key !== 'meeting_id')) })
 }
 
 function resetFilters() {
   filters.status = ''; filters.priority = ''; filters.assignee_name = ''
-  load()
+  return loadFirstPage()
 }
 
 function openEdit(row) {
@@ -159,17 +203,16 @@ function resetForm() {
 }
 
 async function submit() {
-  if (!form.title) return
+  if (!form.title || submitting.value || (!editingId.value && !canCreate.value)) return
   submitting.value = true
   try {
     if (editingId.value) {
       await store.updateTodo(editingId.value, form)
     } else {
-      // 全局待办需要 meeting_id，这里设为 null 时后端需支持（已在 schema 设为可选）
-      await store.createTodo({ ...form, meeting_id: null })
+      await store.createTodo({ ...form, meeting_id: meetingId.value ?? null })
     }
     showDialog.value = false
-    load()
+    await load()
   } finally {
     submitting.value = false
   }
@@ -177,12 +220,41 @@ async function submit() {
 
 async function markDone(row) {
   await store.updateTodo(row.id, { status: 'done' })
+  await load()
 }
 
 async function remove(id) {
   await ElMessageBox.confirm('确认删除该待办？', '提示', { type: 'warning' })
   await store.removeTodo(id)
+  await load()
 }
 
-onMounted(load)
+watch(() => route.query.meeting_id, async (_, __, onCleanup) => {
+  let active = true
+  onCleanup(() => { active = false })
+  const id = meetingId.value
+  store.resetScope()
+  meetingWrite.value = false
+  showDialog.value = false
+  const loading = loadFirstPage()
+  if (id) {
+    try {
+      const { data } = await meetingApi.get(id)
+      if (active) meetingWrite.value = Boolean(data.can_edit)
+    } catch {
+      // An assigned todo can remain readable when the meeting is unavailable.
+    }
+  }
+  await loading
+}, { immediate: true })
 </script>
+
+<style scoped>
+.todo-scope {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.todo-scope :deep(.el-select) { width: min(300px, 60vw); }
+</style>

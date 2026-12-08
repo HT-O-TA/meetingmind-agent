@@ -1,4 +1,5 @@
 """任务队列 API 端点"""
+import asyncio
 from pathlib import Path
 from datetime import datetime, timezone
 import re
@@ -25,8 +26,12 @@ from app.db.database import get_db
 from app.core.logger import app_logger
 from app.core.security import require_write_user
 from app.core.rate_limiter import user_rate_limit
+from app.core.rabbitmq import get_rabbitmq
+from app.core.response import Response
+from app.services.document_service import DocumentService
 from app.services.input_admission import FileAdmissionError, input_admission_policy
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select
 from app.core.cache import cache_delete
 from app.utils.cache_utils import make_cache_key
 
@@ -37,6 +42,7 @@ class CreateTaskRequest(BaseModel):
     """创建任务请求"""
     document_id: int
     metadata: Optional[dict] = None
+    reprocess: bool = False
 
 
 class TaskResponse(BaseModel):
@@ -54,6 +60,8 @@ class TaskResponse(BaseModel):
     error_category: Optional[str] = None
     published_at: Optional[str] = None
     origin_request_id: Optional[str] = None
+    document_id: Optional[int] = None
+    meeting_id: Optional[int] = None
 
 
 class TaskListResponse(BaseModel):
@@ -64,6 +72,7 @@ class TaskListResponse(BaseModel):
 
 def task_info_to_response(task_info: TaskInfo) -> TaskResponse:
     """转换 TaskInfo 为响应模型"""
+    payload = task_info.payload or {}
     return TaskResponse(
         task_id=task_info.task_id,
         task_type=task_info.task_type,
@@ -78,6 +87,8 @@ def task_info_to_response(task_info: TaskInfo) -> TaskResponse:
         error_category=task_info.error_category,
         published_at=task_info.published_at,
         origin_request_id=task_info.request_id,
+        document_id=task_info.document_id,
+        meeting_id=payload.get("meeting_id"),
     )
 
 
@@ -101,12 +112,17 @@ async def create_document_task(
     """
     require_write_user(current_user)
     try:
-        document = await db.get(Document, request.document_id)
+        document = await db.get(Document, request.document_id, with_for_update=True)
         if not document or document.deleted_at is not None:
             raise HTTPException(status_code=404, detail="Document not found")
         role = current_user.role.value if hasattr(current_user.role, "value") else str(current_user.role)
         if document.uploader_id != current_user.id and role != "admin":
             raise HTTPException(status_code=403, detail="No permission to process this document")
+        if request.reprocess:
+            if document.file_type == "asr_evidence":
+                raise HTTPException(status_code=409, detail="请在会议详情重新转写音频证据")
+            if await task_queue_service.has_active_document_processing(request.document_id):
+                raise HTTPException(status_code=409, detail="文档已有正在处理的任务")
         task_info = await create_document_process_task(
             document_id=request.document_id,
             file_path=document.file_path,
@@ -133,6 +149,27 @@ def _safe_original_name(value: Optional[str]) -> str:
     return (name[:180] or "audio.wav")
 
 
+@router.get("/audio/availability", response_model=Response)
+async def audio_availability(current_user: User = Depends(get_current_user)):
+    if not settings.ENABLE_ASR:
+        return Response.ok({"enabled": False, "reason": "disabled"})
+
+    try:
+        async with asyncio.timeout(2):
+            broker = await get_rabbitmq()
+            async with broker.get_channel_context() as channel:
+                queue = await channel.declare_queue(settings.QUEUE_AUDIO_TRANSCRIBE, passive=True)
+                active = bool(queue.declaration_result.consumer_count)
+    except Exception:
+        return Response.ok({"enabled": False, "reason": "queue_unavailable"})
+
+    return Response.ok({
+        "enabled": active,
+        "reason": None if active else "worker_unavailable",
+        "max_bytes": settings.ASR_MAX_AUDIO_SIZE_BYTES,
+    })
+
+
 @router.post("/audio", response_model=TaskResponse, status_code=202, summary="创建 WAV 转写任务")
 async def create_audio_task(
     meeting_id: int = Form(...),
@@ -150,11 +187,23 @@ async def create_audio_task(
     require_write_user(current_user)
     if not settings.ENABLE_ASR:
         raise HTTPException(status_code=503, detail="Local ASR is disabled (ENABLE_ASR=false)")
-    meeting = await db.get(Meeting, meeting_id)
+    meeting = await db.scalar(select(Meeting).where(Meeting.id == meeting_id).with_for_update())
     if not meeting:
         raise HTTPException(status_code=404, detail="Meeting not found")
     if meeting.organizer_id != current_user.id and not _is_admin(current_user):
         raise HTTPException(status_code=403, detail="No permission to transcribe this meeting")
+
+    current_metadata = dict(meeting.transcript_metadata or {})
+    replacement_candidate = bool(
+        meeting.raw_transcript or meeting.asr_original_transcript or current_metadata.get("task_id")
+    )
+    previous_upload = current_metadata.get("audio_candidate" if replacement_candidate else "ingestion") or {}
+    if previous_upload.get("status") in {"pending", "processing", "retrying"}:
+        previous_task = await task_queue_service.get_task_status(previous_upload["task_id"])
+        if previous_task and previous_task.status in {"pending", "processing", "retrying"}:
+            if idempotency_key and previous_task.idempotency_key == idempotency_key and previous_task.user_id == current_user.id:
+                return task_info_to_response(previous_task)
+            raise HTTPException(status_code=409, detail="已有 WAV 转写任务正在处理")
 
     original_name = _safe_original_name(file.filename)
     allowed = {
@@ -202,6 +251,7 @@ async def create_audio_task(
                 "channels": wav_info["channels"],
             },
             idempotency_key=idempotency_key,
+            replacement_candidate=replacement_candidate,
         )
         # 幂等命中旧任务时，本次新上传未被引用，立即清理。
         is_new_upload = bool(
@@ -209,11 +259,15 @@ async def create_audio_task(
         )
         if not is_new_upload:
             destination.unlink(missing_ok=True)
+            if (task.payload or {}).get("meeting_id") != meeting_id:
+                raise HTTPException(status_code=409, detail="该幂等键已用于另一场会议")
         else:
-            metadata = dict(meeting.transcript_metadata or {})
-            metadata["ingestion"] = {
+            metadata = current_metadata
+            upload = {
                 "task_id": task.task_id,
                 "status": task.status,
+                "base_revision": int(meeting.transcript_revision or 0),
+                "uploader_id": current_user.id,
                 "submitted_at": datetime.now(timezone.utc).isoformat(),
                 "source_filename": original_name,
                 "source_content_type": file.content_type,
@@ -221,10 +275,12 @@ async def create_audio_task(
                 "duration_seconds": round(wav_info["duration_seconds"], 3),
             }
             if task.status == TaskStatus.PUBLISH_FAILED.value:
-                metadata["ingestion"]["error"] = task.error
-                meeting.transcript_status = "failed"
-            else:
-                meeting.transcript_status = "pending"
+                upload["error"] = task.error
+            metadata["audio_candidate" if replacement_candidate else "ingestion"] = upload
+            if not replacement_candidate:
+                meeting.transcript_status = (
+                    "failed" if task.status == TaskStatus.PUBLISH_FAILED.value else "pending"
+                )
             meeting.transcript_metadata = metadata
             await db.commit()
             await cache_delete(make_cache_key("meetings", "detail", meeting_id))
@@ -264,7 +320,10 @@ async def list_tasks(
     task_type: Optional[str] = Query(None, description="任务类型"),
     status: Optional[str] = Query(None, description="任务状态"),
     limit: int = Query(100, ge=1, le=1000, description="返回数量"),
-    current_user: User = Depends(get_current_user)
+    document_id: Optional[int] = Query(None, ge=1),
+    offset: int = Query(0, ge=0),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
 ):
     """
     获取任务列表
@@ -277,16 +336,24 @@ async def list_tasks(
         # 转换字符串到枚举
         task_type_enum = TaskType(task_type) if task_type else None
         status_enum = TaskStatus(status) if status else None
-        
-        tasks = await task_queue_service.list_tasks(
+        if document_id is not None:
+            await DocumentService(db).get_for_user(document_id, current_user)
+            tasks, total = await task_queue_service.list_document_tasks(
+                document_id, task_type=task_type_enum, status=status_enum,
+                limit=limit, offset=offset, user_id=current_user.id,
+            )
+            return TaskListResponse(total=total, tasks=[task_info_to_response(t) for t in tasks])
+
+        tasks, total = await task_queue_service.list_task_page(
             task_type=task_type_enum,
             status=status_enum,
             limit=limit,
+            offset=offset,
             user_id=current_user.id,
         )
         
         return TaskListResponse(
-            total=len(tasks),
+            total=total,
             tasks=[task_info_to_response(t) for t in tasks]
         )
     except ValueError as e:

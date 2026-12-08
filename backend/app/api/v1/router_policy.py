@@ -15,6 +15,7 @@ CORE_ROUTERS: Tuple[RouterSpec, ...] = (
     ("agents", "/agents", "Agent 智能助手"),
     ("feedback", "", "用户反馈"),
     ("tasks", "/tasks", "任务队列"),
+    ("tool_audits", "/tool-audits", "工具审计"),
 )
 
 

@@ -37,6 +37,7 @@ class SessionContext:
     meeting_id: Optional[int] = None
     task_id: Optional[str] = None
     access_scope: Optional[Dict[str, Any]] = None
+    profile_meeting_ids: tuple[int, ...] = ()
 
     def __post_init__(self):
         if not self.session_id:

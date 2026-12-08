@@ -29,7 +29,7 @@
         <el-button @click="reset">重置</el-button>
       </div>
       
-      <el-button type="primary" @click="$router.push('/meetings/upload')">新建会议</el-button>
+      <el-button v-if="userStore.userInfo && userStore.userInfo.role !== 'readonly'" type="primary" @click="$router.push('/meetings/upload')">新建会议</el-button>
     </div>
 
     <el-table :data="store.meetings" v-loading="store.loading" stripe border>
@@ -52,10 +52,11 @@
       <el-table-column prop="created_at" label="创建时间" width="160">
         <template #default="{ row }">{{ formatDate(row.created_at) }}</template>
       </el-table-column>
-      <el-table-column label="操作" width="120">
+      <el-table-column label="操作" width="210">
         <template #default="{ row }">
           <el-button size="small" @click="$router.push(`/meetings/${row.id}`)">查看</el-button>
-          <el-button size="small" type="danger" @click="remove(row.id)">删除</el-button>
+          <el-button v-if="row.can_edit" size="small" @click="$router.push(`/meetings/${row.id}/edit`)">编辑</el-button>
+          <el-button v-if="row.can_edit" size="small" type="danger" @click="remove(row.id)">删除</el-button>
         </template>
       </el-table-column>
     </el-table>
@@ -76,10 +77,12 @@
 <script setup>
 import { ref, onMounted } from 'vue'
 import { useMeetingStore } from '@/stores/meeting'
+import { useUserStore } from '@/stores/user'
 import { meetingApi } from '@/api/meetings'
 import { ElMessage, ElMessageBox } from 'element-plus'
 
 const store = useMeetingStore()
+const userStore = useUserStore()
 const keyword = ref('')
 const status = ref('')
 const department = ref('')

@@ -1,0 +1,404 @@
+{
+  "mode": "provider_smoke",
+  "scope": "frozen within-meeting Hybrid top-5 replay",
+  "dataset_sha256": "8b82b681b130084b3eacdb9a18371319c419dfd695f2345132bce2d6928a9e35",
+  "rankings_sha256": "6602cc452241ae258987c81ed955baba9d3f7831cb5626a9db89aae1e26036d3",
+  "price_per_1k": {
+    "input": null,
+    "output": null
+  },
+  "model": "qwen3-1.7b",
+  "pairs": [
+    {
+      "id": "gold-pilot-046",
+      "meeting": "146",
+      "evidence_sha256": "ebe1323ad9e35fc7c6351067181a5f75d7bc2585ecabd75318cd515b259bcf93",
+      "blind_order": [
+        "workflow",
+        "single"
+      ],
+      "arms": {
+        "workflow": {
+          "answer": "<think>\n\n</think>\n\n根据提供的上下文信息，无法得出明确的会议整体结论。文档中仅包含一些开放性问题和感受性语句，没有明确的会议讨论内容或结论。因此，无法提供这场会议的整体结论。",
+          "verified_citation_positions": [],
+          "error": null,
+          "calls": 3,
+          "seconds": 7.124957,
+          "retrieval_calls": 1,
+          "included_evidence": [
+            {
+              "id": "vcsum:146:seg:53:utt:0",
+              "truncated": false
+            },
+            {
+              "id": "vcsum:146:seg:6:utt:1",
+              "truncated": false
+            },
+            {
+              "id": "vcsum:146:seg:13:utt:0",
+              "truncated": false
+            }
+          ],
+          "usage_source": "provider_usage",
+          "input_tokens": 713,
+          "output_tokens": 196
+        },
+        "single": {
+          "answer": "未能生成可核验的回答。以下是检索到的相关片段：\n\n[1] 非常非常实用，就是我们其实做任何事情给孩子做学业规划，终极还是目标导向，你的目标是什么？\n\n[2] 一个感触是什么呢？\n\n[3] 所以我觉得得去定。",
+          "verified_citation_positions": [
+            1,
+            2,
+            3
+          ],
+          "error": "invalid_answer_citations",
+          "calls": 1,
+          "seconds": 0.728537,
+          "retrieval_calls": 1,
+          "included_evidence": [
+            {
+              "id": "vcsum:146:seg:53:utt:0",
+              "truncated": false
+            },
+            {
+              "id": "vcsum:146:seg:6:utt:1",
+              "truncated": false
+            },
+            {
+              "id": "vcsum:146:seg:13:utt:0",
+              "truncated": false
+            },
+            {
+              "id": "vcsum:146:seg:35:utt:2",
+              "truncated": false
+            },
+            {
+              "id": "vcsum:146:seg:48:utt:1",
+              "truncated": false
+            }
+          ],
+          "usage_source": "provider_usage",
+          "input_tokens": 494,
+          "output_tokens": 31
+        }
+      },
+      "same_visible_evidence": false
+    },
+    {
+      "id": "gold-pilot-047",
+      "meeting": "150",
+      "evidence_sha256": "738de8737d89baa6cc51a3593fa0bcdc35fa34aee589d3adfe11f3a75762ae95",
+      "blind_order": [
+        "workflow",
+        "single"
+      ],
+      "arms": {
+        "workflow": {
+          "answer": "<think>\n\n</think>\n\n会议讨论了“虚拟人类与机器人区别”的问题，重点在于它们的共同点和差异。根据会议内容：\n\n1. **共同点**：虚拟人类和机器人都是非生物体意义上的“一个人”，即它们在某种程度上具有人类的特征或功能。\n\n2. **区别**：会议讨论了虚拟人类与机器人在本质、功能、实现方式等方面的差异，但具体细节未在提供的文档中明确说明。\n\n综上，会议围绕“虚拟人类与机器人区别”展开讨论，强调了它们在非生物体意义上的相似性，但未详细说明具体差异。",
+          "verified_citation_positions": [],
+          "error": null,
+          "calls": 4,
+          "seconds": 8.31281,
+          "retrieval_calls": 1,
+          "included_evidence": [
+            {
+              "id": "vcsum:150:seg:12:utt:1",
+              "truncated": false
+            },
+            {
+              "id": "vcsum:150:seg:13:utt:0",
+              "truncated": false
+            },
+            {
+              "id": "vcsum:150:seg:12:utt:0",
+              "truncated": false
+            }
+          ],
+          "usage_source": "provider_usage",
+          "input_tokens": 1045,
+          "output_tokens": 407
+        },
+        "single": {
+          "answer": "未能生成可核验的回答。以下是检索到的相关片段：\n\n[1] 那么我其实会先有一个引入，虚拟人类跟机器人它的区别在哪里？\n\n[2] 这个虚拟人类和机器人，它的共同点是它们都是非生物体的意义上的一个人。\n\n[3] 就不寒暄了，我们就上楼好，那请今天其实我们的主题是这个 AI 不太冷，虚拟人类是否和人类共存。",
+          "verified_citation_positions": [
+            1,
+            2,
+            3
+          ],
+          "error": "invalid_answer_citations",
+          "calls": 1,
+          "seconds": 1.129824,
+          "retrieval_calls": 1,
+          "included_evidence": [
+            {
+              "id": "vcsum:150:seg:12:utt:1",
+              "truncated": false
+            },
+            {
+              "id": "vcsum:150:seg:13:utt:0",
+              "truncated": false
+            },
+            {
+              "id": "vcsum:150:seg:12:utt:0",
+              "truncated": false
+            },
+            {
+              "id": "vcsum:150:seg:20:utt:0",
+              "truncated": false
+            },
+            {
+              "id": "vcsum:150:seg:2:utt:0",
+              "truncated": false
+            }
+          ],
+          "usage_source": "provider_usage",
+          "input_tokens": 597,
+          "output_tokens": 51
+        }
+      },
+      "same_visible_evidence": false
+    },
+    {
+      "id": "gold-pilot-050",
+      "meeting": "165",
+      "evidence_sha256": "3eae91579a7dc976455e13aa90e7ea313ac49e842bce6c520191a1c5b95e811a",
+      "blind_order": [
+        "single",
+        "workflow"
+      ],
+      "arms": {
+        "single": {
+          "answer": "未能生成可核验的回答。以下是检索到的相关片段：\n\n[1] 好，我们来看一下 2021 年江苏 C 卷第三题，假如你是给定资料，五中龙溪县融媒体中心的一名工作人员参加了首届乡村自媒体发展圆桌论坛，请就如何引领乡村自媒体健康发展，进一步激发乡村活力提出建议，就让你对这个如何引导这个提出建议。\n\n[2] 我们是在说共同引导，不是在说这个乡村自媒体该如何发展好。\n\n[3] 5 怎么看待乡村自媒体的走红？",
+          "verified_citation_positions": [
+            1,
+            2,
+            3
+          ],
+          "error": "invalid_answer_citations",
+          "calls": 1,
+          "seconds": 1.184581,
+          "retrieval_calls": 1,
+          "included_evidence": [
+            {
+              "id": "vcsum:165:seg:0:utt:0",
+              "truncated": false
+            },
+            {
+              "id": "vcsum:165:seg:9:utt:14",
+              "truncated": false
+            },
+            {
+              "id": "vcsum:165:seg:1:utt:1",
+              "truncated": false
+            },
+            {
+              "id": "vcsum:165:seg:1:utt:2",
+              "truncated": false
+            },
+            {
+              "id": "vcsum:165:seg:8:utt:2",
+              "truncated": false
+            }
+          ],
+          "usage_source": "provider_usage",
+          "input_tokens": 568,
+          "output_tokens": 55
+        },
+        "workflow": {
+          "answer": "<think>\n\n</think>\n\n基于当前提供的会议证据，会议讨论了以下内容：\n\n1. **关于乡村自媒体发展的引导问题**：会议强调“共同引导”，而非单纯讨论乡村自媒体该如何发展好。\n\n2. **乡村自媒体的走红现象**：会议提及“怎么看待乡村自媒体的走红”，表明讨论范围包括对乡村自媒体现象的评价和分析。\n\n3. **乡村自媒体与主流媒体的互动**：会议提到“乡村自媒体与主流媒体碰撞将产生怎么样的火花”，表明讨论涉及乡村自媒体与主流媒体之间的互动及其影响。\n\n综上，会议讨论了乡村自媒体发展的引导方向、其走红现象以及与主流媒体的互动关系。",
+          "verified_citation_positions": [],
+          "error": null,
+          "calls": 4,
+          "seconds": 8.733963,
+          "retrieval_calls": 1,
+          "included_evidence": [
+            {
+              "id": "vcsum:165:seg:9:utt:14",
+              "truncated": false
+            },
+            {
+              "id": "vcsum:165:seg:1:utt:1",
+              "truncated": false
+            },
+            {
+              "id": "vcsum:165:seg:1:utt:2",
+              "truncated": false
+            }
+          ],
+          "usage_source": "provider_usage",
+          "input_tokens": 1030,
+          "output_tokens": 399
+        }
+      },
+      "same_visible_evidence": false
+    },
+    {
+      "id": "gold-pilot-052",
+      "meeting": "172",
+      "evidence_sha256": "21ead847c7efc2ab0ff535507e235269ae9e3f842b57d642fd58b287408c9a0d",
+      "blind_order": [
+        "single",
+        "workflow"
+      ],
+      "arms": {
+        "single": {
+          "answer": "未能生成可核验的回答。以下是检索到的相关片段：\n\n[1] 那么学本教学的实施最终会带来什么样的效果？\n\n[2] 从理念到模式，学本教学还具有什么样的特点？\n\n[3] 教研员全员参与，深度学习各物学本教学的理念，掌握学本教学的实操，能够对全期中小学教师们进行学本教学实验，进行有效率迟到。",
+          "verified_citation_positions": [
+            1,
+            2,
+            3
+          ],
+          "error": "invalid_answer_citations",
+          "calls": 1,
+          "seconds": 0.759396,
+          "retrieval_calls": 1,
+          "included_evidence": [
+            {
+              "id": "vcsum:172:seg:64:utt:1",
+              "truncated": false
+            },
+            {
+              "id": "vcsum:172:seg:25:utt:3",
+              "truncated": false
+            },
+            {
+              "id": "vcsum:172:seg:45:utt:6",
+              "truncated": false
+            },
+            {
+              "id": "vcsum:172:seg:75:utt:1",
+              "truncated": false
+            },
+            {
+              "id": "vcsum:172:seg:75:utt:2",
+              "truncated": false
+            }
+          ],
+          "usage_source": "provider_usage",
+          "input_tokens": 552,
+          "output_tokens": 34
+        },
+        "workflow": {
+          "answer": "<think>\n\n</think>\n\n会议讨论了“学本教学”的定义与内容，具体包括以下几个方面：\n\n1. **学本教学的定义**：会议讨论了学本教学的理念和模式，强调从学生出发，以学生为主体，注重学生的学习过程和自主建构知识。\n\n2. **学本教学的特点**：会议指出学本教学具有从理念到模式的全面特点，包括教研员全员参与、深度学习各学科的学本教学理念、掌握实操方法，并能够对全期中小学教师进行学本教学实验，推动教学效率的提升。\n\n综上，会议围绕学本教学的定义、特点及实施方式进行了讨论。",
+          "verified_citation_positions": [],
+          "error": null,
+          "calls": 3,
+          "seconds": 6.54569,
+          "retrieval_calls": 1,
+          "included_evidence": [
+            {
+              "id": "vcsum:172:seg:64:utt:1",
+              "truncated": false
+            },
+            {
+              "id": "vcsum:172:seg:25:utt:3",
+              "truncated": false
+            },
+            {
+              "id": "vcsum:172:seg:45:utt:6",
+              "truncated": false
+            }
+          ],
+          "usage_source": "provider_usage",
+          "input_tokens": 779,
+          "output_tokens": 315
+        }
+      },
+      "same_visible_evidence": false
+    },
+    {
+      "id": "gold-pilot-055",
+      "meeting": "174",
+      "evidence_sha256": "9c2e55d1be2fcff38baa89d0c257e7d77e22f3d163569f9ecfb4024156fa0802",
+      "blind_order": [
+        "single",
+        "workflow"
+      ],
+      "arms": {
+        "single": {
+          "answer": "未能生成可核验的回答。以下是检索到的相关片段：\n\n[1] 但是我们可以跟大家讲就是小米极其关注云游戏，极其关注 AR VR 未来的不同的环节包括内容关系，包括硬件，包括了技术新宽，包括算底层机构包括视频芯片。\n\n[2] 那个感谢大家在今天参加会议的作为论坛环节，来参加我们这个行业的一个讨论。\n\n[3] 看到了这个从业者的担当，也非常感谢各位的这个不管是今天参与论坛还是我们日常的这一块工作过程中对整个行业的一个贡献，我们也很期待这个在很在不久的将来，我们能看到一个新一轮的这个发展风潮，不管是云游戏还是云宇宙，那么能够去在职业层面也好，在资本层面也好，新掀起新的一波浪潮。",
+          "verified_citation_positions": [
+            1,
+            2,
+            3
+          ],
+          "error": "invalid_answer_citations",
+          "calls": 1,
+          "seconds": 1.975777,
+          "retrieval_calls": 1,
+          "included_evidence": [
+            {
+              "id": "vcsum:174:seg:27:utt:0",
+              "truncated": false
+            },
+            {
+              "id": "vcsum:174:seg:0:utt:0",
+              "truncated": false
+            },
+            {
+              "id": "vcsum:174:seg:69:utt:0",
+              "truncated": false
+            },
+            {
+              "id": "vcsum:174:seg:45:utt:1",
+              "truncated": false
+            },
+            {
+              "id": "vcsum:174:seg:46:utt:2",
+              "truncated": false
+            }
+          ],
+          "usage_source": "provider_usage",
+          "input_tokens": 628,
+          "output_tokens": 94
+        },
+        "workflow": {
+          "answer": "<think>\n\n</think>\n\n基于当前提供的会议证据，关于“小米公司对云游戏行业的考察”，会议讨论了以下内容：\n\n1. **小米对云游戏行业的关注**：会议明确指出小米“极其关注云游戏”，并强调其在云游戏行业中的重要地位和战略方向。\n\n2. **云游戏行业的不同环节**：会议提到云游戏行业涉及多个环节，包括内容、硬件、技术、算力基础、视频芯片等。\n\n3. **行业未来的发展潜力**：会议表达了对云游戏和云宇宙未来发展的期待，认为这些领域将在职业和资本层面掀起新的浪潮。\n\n这些讨论反映了小米在云游戏行业中的战略关注点和对未来发展的乐观预期。",
+          "verified_citation_positions": [],
+          "error": null,
+          "calls": 4,
+          "seconds": 8.139926,
+          "retrieval_calls": 1,
+          "included_evidence": [
+            {
+              "id": "vcsum:174:seg:27:utt:0",
+              "truncated": false
+            },
+            {
+              "id": "vcsum:174:seg:0:utt:0",
+              "truncated": false
+            },
+            {
+              "id": "vcsum:174:seg:69:utt:0",
+              "truncated": false
+            }
+          ],
+          "usage_source": "provider_usage",
+          "input_tokens": 1123,
+          "output_tokens": 399
+        }
+      },
+      "same_visible_evidence": false
+    }
+  ],
+  "summary": {
+    "single": {
+      "errors": 5,
+      "calls": 5,
+      "p50_seconds": 1.129824,
+      "p95_seconds": 1.975777,
+      "input_tokens": 2839,
+      "output_tokens": 265,
+      "estimated_cost": null
+    },
+    "workflow": {
+      "errors": 0,
+      "calls": 18,
+      "p50_seconds": 8.139926,
+      "p95_seconds": 8.733963,
+      "input_tokens": 4690,
+      "output_tokens": 1716,
+      "estimated_cost": null
+    }
+  },
+  "quality": null
+}

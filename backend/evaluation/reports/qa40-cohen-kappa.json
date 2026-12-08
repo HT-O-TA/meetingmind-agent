@@ -1,0 +1,67 @@
+{
+  "schema_version": "evaluation.paired_judge_agreement.v1",
+  "paired_qa": 40,
+  "criterion": "Nonempty claims, all labeled supported by the respective judge",
+  "variants": {
+    "baseline": {
+      "both_supported": 25,
+      "neither_supported": 5,
+      "agreement": 0.75,
+      "expected_agreement": 0.605,
+      "cohen_kappa": 0.3671,
+      "opus_only": 1,
+      "sonnet_only": 9
+    },
+    "current": {
+      "both_supported": 32,
+      "neither_supported": 1,
+      "agreement": 0.825,
+      "expected_agreement": 0.7975,
+      "cohen_kappa": 0.1358,
+      "opus_only": 2,
+      "sonnet_only": 5
+    },
+    "probe": {
+      "both_supported": 0,
+      "neither_supported": 40,
+      "agreement": 1.0,
+      "expected_agreement": 1.0,
+      "cohen_kappa": null,
+      "opus_only": 0,
+      "sonnet_only": 0
+    }
+  },
+  "human_alignment": {
+    "left": "single human reviewer",
+    "right": {
+      "gpt61sol": {
+        "both_supported": 16,
+        "left_only": 4,
+        "right_only": 3,
+        "neither_supported": 17,
+        "agreement": 0.825,
+        "expected_agreement": 0.5,
+        "cohen_kappa": 0.65
+      },
+      "opus55": {
+        "both_supported": 18,
+        "left_only": 2,
+        "right_only": 16,
+        "neither_supported": 4,
+        "agreement": 0.55,
+        "expected_agreement": 0.5,
+        "cohen_kappa": 0.1
+      },
+      "sonnet5": {
+        "both_supported": 19,
+        "left_only": 1,
+        "right_only": 18,
+        "neither_supported": 2,
+        "agreement": 0.525,
+        "expected_agreement": 0.5,
+        "cohen_kappa": 0.05
+      }
+    },
+    "limitations": "40 QA from 20 meetings. GPT-6.1 Sol and human share the refined rubric; historical graders used a different rubric."
+  }
+}

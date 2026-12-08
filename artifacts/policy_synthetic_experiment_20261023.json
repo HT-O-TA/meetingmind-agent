@@ -1,0 +1,164 @@
+{
+  "schema_version": "meetingmind.policy-experiment.v1",
+  "dataset_hash": "9c015e08fc208ae8254b2e197972598efca970805afb5755b0cfcfdece66f401",
+  "sample_kinds": [
+    "synthetic"
+  ],
+  "baseline_policy": {
+    "bm25_weight": 0.3,
+    "vector_weight": 0.7
+  },
+  "selected_policy": {
+    "bm25_weight": 0.0,
+    "vector_weight": 1.0
+  },
+  "baseline": {
+    "development": {
+      "mean_quality": 1.0,
+      "cases": [
+        {
+          "case_id": "demo-dev",
+          "quality": 1.0,
+          "ranked_ids": [
+            "a-correct"
+          ],
+          "source_run_id": "synthetic-run-a"
+        }
+      ]
+    },
+    "validation": {
+      "mean_quality": 1.0,
+      "cases": [
+        {
+          "case_id": "demo-val",
+          "quality": 1.0,
+          "ranked_ids": [
+            "b-correct"
+          ],
+          "source_run_id": "synthetic-run-b"
+        }
+      ]
+    }
+  },
+  "trials": [
+    {
+      "policy": {
+        "bm25_weight": 0.0,
+        "vector_weight": 1.0
+      },
+      "development": {
+        "mean_quality": 1.0,
+        "cases": [
+          {
+            "case_id": "demo-dev",
+            "quality": 1.0,
+            "ranked_ids": [
+              "a-correct"
+            ],
+            "source_run_id": "synthetic-run-a"
+          }
+        ]
+      }
+    },
+    {
+      "policy": {
+        "bm25_weight": 0.25,
+        "vector_weight": 0.75
+      },
+      "development": {
+        "mean_quality": 1.0,
+        "cases": [
+          {
+            "case_id": "demo-dev",
+            "quality": 1.0,
+            "ranked_ids": [
+              "a-correct"
+            ],
+            "source_run_id": "synthetic-run-a"
+          }
+        ]
+      }
+    },
+    {
+      "policy": {
+        "bm25_weight": 0.5,
+        "vector_weight": 0.5
+      },
+      "development": {
+        "mean_quality": 1.0,
+        "cases": [
+          {
+            "case_id": "demo-dev",
+            "quality": 1.0,
+            "ranked_ids": [
+              "a-correct"
+            ],
+            "source_run_id": "synthetic-run-a"
+          }
+        ]
+      }
+    },
+    {
+      "policy": {
+        "bm25_weight": 0.75,
+        "vector_weight": 0.25
+      },
+      "development": {
+        "mean_quality": 0.0,
+        "cases": [
+          {
+            "case_id": "demo-dev",
+            "quality": 0.0,
+            "ranked_ids": [
+              "a-distractor"
+            ],
+            "source_run_id": "synthetic-run-a"
+          }
+        ]
+      }
+    },
+    {
+      "policy": {
+        "bm25_weight": 1.0,
+        "vector_weight": 0.0
+      },
+      "development": {
+        "mean_quality": 0.0,
+        "cases": [
+          {
+            "case_id": "demo-dev",
+            "quality": 0.0,
+            "ranked_ids": [
+              "a-distractor"
+            ],
+            "source_run_id": "synthetic-run-a"
+          }
+        ]
+      }
+    }
+  ],
+  "validation": {
+    "mean_quality": 1.0,
+    "cases": [
+      {
+        "case_id": "demo-val",
+        "quality": 1.0,
+        "ranked_ids": [
+          "b-correct"
+        ],
+        "source_run_id": "synthetic-run-b"
+      }
+    ]
+  },
+  "gate": {
+    "passed": false,
+    "gain": 0.0,
+    "development_gain": 0.0,
+    "min_gain": 0.01,
+    "regressions": []
+  },
+  "k": 1,
+  "status": "rejected",
+  "scope": "cached candidate ranking only; no generation, reranker, or production quality claim",
+  "experiment_hash": "68eca733c80c64a6d97176df4683a01034f5d2b321fadd0836cdf2dc9a89c2ce"
+}

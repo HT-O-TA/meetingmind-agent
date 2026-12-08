@@ -1,8 +1,25 @@
 """Agent 状态定义 - 支持复杂任务拆分（依赖分析 + 上下文传递 + 并行执行）"""
-from typing import TypedDict, List, Dict, Optional, Any
+from typing import TypedDict, List, Dict, Optional, Any, Callable
+from contextvars import ContextVar, Token
 import uuid
 from dataclasses import dataclass
 from enum import Enum
+
+_event_callback_var: ContextVar[Optional[Callable]] = ContextVar(
+    "meetingmind_event_callback", default=None
+)
+
+
+def get_event_callback() -> Optional[Callable]:
+    return _event_callback_var.get()
+
+
+def set_event_callback(cb: Optional[Callable]) -> Token:
+    return _event_callback_var.set(cb)
+
+
+def reset_event_callback(token: Token) -> None:
+    _event_callback_var.reset(token)
 
 
 class TaskType(str, Enum):
@@ -210,6 +227,8 @@ class AgentState(TypedDict):
     resume_from_tool_index: Optional[int]
     meeting_id: Optional[int]
     document_ids: Optional[List[int]]
+    profile_meeting_ids: List[int]
+    project_profile: List[Dict[str, Any]]
     context: List[ChunkMetadata]
     raw_context: List[str]
     context_manifest: Optional[Dict[str, Any]]

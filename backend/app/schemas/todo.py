@@ -34,3 +34,4 @@ class TodoOut(BaseModel):
     due_date: Optional[datetime]
     completed_at: Optional[datetime]
     created_at: datetime
+    can_edit: bool = False

@@ -128,6 +128,8 @@ class AgentNodes:
             "injection_block_reason": state.get("injection_block_reason"),
             "meeting_id": state.get("meeting_id"),
             "document_ids": state.get("document_ids", []),
+            "profile_meeting_ids": state.get("profile_meeting_ids", []),
+            "project_profile": state.get("project_profile", []),
             "context": state.get("context", []),
             "raw_context": state.get("raw_context", []),
             "context_manifest": state.get("context_manifest"),
@@ -261,7 +263,8 @@ class AgentNodes:
         state["cot_thoughts"].append(thought_record)
         app_logger.info(f"[{phase.upper()}] Step {step} - {agent_id}: {thought}")
         
-        event_callback = state.get("event_callback")
+        from app.agents.state import get_event_callback
+        event_callback = state.get("event_callback") or get_event_callback()
         if event_callback:
             asyncio.create_task(event_callback("thought", {
                 "step": step,
@@ -1141,10 +1144,13 @@ class AgentNodes:
         question = state.get("question", "")
 
         # 所有请求（包括问候语规则）统一产出 RouteDecision。
-        from app.services.intent_router import get_intent_router
+        from app.services.intent_router import IntentRouter, get_intent_router
         try:
-            router = await get_intent_router()
-            route_decision = await router.route(question, self.llm_service)
+            route_decision = IntentRouter.route_closed_request(question, state.get("meeting_id"))
+            if route_decision is None:
+                router = await get_intent_router()
+                route = router.route_layered if settings.ROUTE_LAYERED_ENABLED else router.route
+                route_decision = await route(question, self.llm_service)
         except Exception as e:
             app_logger.warning(f"[RouteAgent] IntentRouter 异常，降级到原逻辑: {e}")
             route_decision = None
@@ -1273,11 +1279,39 @@ class AgentNodes:
         # 默认回退
         return WorkflowType.SIMPLE_QA, TaskType.QA, "默认简单问答"
 
+    async def _load_project_profile(self, state: AgentState) -> None:
+        from app.core.security import AccessContext
+        from app.db.database import AsyncSessionLocal
+        from app.services.project_profile import read_project_profile
+
+        state["project_profile"] = []
+        selected = state.get("profile_meeting_ids") or []
+        access_scope = state.get("access_scope")
+        if not selected or not access_scope or state.get("document_ids"):
+            return
+        try:
+            scope = AccessContext(**access_scope)
+            if scope.document_scope is not None:
+                return
+            async with AsyncSessionLocal() as db:
+                profile = await read_project_profile(
+                    db, scope, selected, action_first=state.get("task_type") == TaskType.TODO,
+                )
+            state["project_profile"] = [
+                item for item in profile
+                if not any(self.injection_guard.check_rules(value).should_block
+                           for key, value in item.items()
+                           if key in {"title", "excerpt", "assignee"} and value)
+            ]
+        except Exception as error:
+            app_logger.warning("Project profile unavailable: {}", type(error).__name__)
+
     async def retrieve_node(self, state: AgentState) -> AgentState:
         """图内检索节点：由路由结果决定是否执行检索。"""
         async with AgentTraceContext("retrieve_node", "retriever") as trace:
             state = self._sanitize_state(state)
             state["current_phase"] = "retrieve"
+            await self._load_project_profile(state)
 
             if not state.get("retrieval_required", True):
                 self._add_thought(
@@ -1403,7 +1437,7 @@ class AgentNodes:
         tenant_id = state.get("tenant_id")
 
         # 第一层：规则检测（使用可配置风险规则）
-        rule_level, rule_requires, rule_reason = self._assess_risk(state, question)
+        rule_level, rule_requires, rule_reason = await self._assess_risk(state, question)
 
         # 第二层：规则未命中时调用 LLM 做语义风险判断。
         semantic_level = None
@@ -1517,7 +1551,7 @@ class AgentNodes:
         else:
             state["pending_action"] = None
 
-    def _assess_risk(self, state: AgentState, question: str) -> Tuple[RiskLevel, bool, str]:
+    async def _assess_risk(self, state: AgentState, question: str) -> Tuple[RiskLevel, bool, str]:
         """评估风险等级（使用可配置风险规则）
 
         优先使用 RiskRuleService（数据库驱动），失败时降级到硬编码规则。
@@ -1525,7 +1559,7 @@ class AgentNodes:
         tenant_id = state.get("tenant_id")
 
         try:
-            level_str, requires_confirmation, reason = self.risk_rule_service.evaluate_risk(
+            level_str, requires_confirmation, reason = await self.risk_rule_service.evaluate_risk(
                 question=question,
                 tenant_id=tenant_id,
             )
@@ -1986,13 +2020,18 @@ class AgentNodes:
         for item in (state.get("context") or [])[:5]:
             if not isinstance(item, dict):
                 continue
+            content = item.get("content") or item.get("chunk_text")
             citations.append({
+                "citation_id": f"[{len(citations) + 1}]",
                 "chunk_id": item.get("chunk_id"),
                 "document_id": item.get("document_id"),
                 "meeting_id": item.get("meeting_id"),
                 "chunk_index": item.get("chunk_index"),
                 "similarity": item.get("similarity", item.get("score")),
                 "speaker_name": item.get("speaker_name"),
+                "text_excerpt": content[:240] if isinstance(content, str) else "",
+                "source_text_sha256": hashlib.sha256(content.encode("utf-8")).hexdigest()
+                if isinstance(content, str) and content else None,
             })
         return citations
 

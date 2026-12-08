@@ -28,6 +28,9 @@ class InMemoryRedis:
     async def get(self, key):
         return self.data.get(key)
 
+    async def mget(self, keys):
+        return [self.data.get(key) for key in keys]
+
     async def delete(self, key):
         return int(self.data.pop(key, None) is not None)
 

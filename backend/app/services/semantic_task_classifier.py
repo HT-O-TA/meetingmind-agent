@@ -107,6 +107,18 @@ class SemanticTaskClassifier:
             found.append(TaskType.QA)
         return found
 
+    def detect_confident(self, question: str) -> Optional[TaskType]:
+        if self._head is None:
+            return self._classify(self._encode([question]))[0]
+        import numpy as np
+
+        coef, intercept, classes = self._head
+        logits = np.asarray(self._encode([question])[0]) @ coef.T + intercept
+        ranked = np.argsort(logits)
+        if len(ranked) < 2 or logits[ranked[-1]] - logits[ranked[-2]] < 0.5:
+            return None
+        return TaskType(str(classes[ranked[-1]]))
+
     def _detect_with_head(self, head: str, clause_vectors) -> List[TaskType]:
         """整句类型以意图头为准：qa 表示"不是业务任务"（压过关键词）；multi 时用子句原型补出具体类型。"""
         if head == "qa":

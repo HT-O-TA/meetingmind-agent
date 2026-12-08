@@ -1,0 +1,193 @@
+{
+  "mode": "fixture_smoke",
+  "scope": "frozen within-meeting Hybrid top-5 replay",
+  "model": "claude-opus-5-5",
+  "pairs": [
+    {
+      "id": "gold-pilot-046",
+      "meeting": "146",
+      "evidence_sha256": "ebe1323ad9e35fc7c6351067181a5f75d7bc2585ecabd75318cd515b259bcf93",
+      "blind_order": [
+        "workflow",
+        "single"
+      ],
+      "arms": {
+        "workflow": {
+          "answer": "现有证据不足以确定。",
+          "verified_citation_positions": [],
+          "error": null,
+          "calls": 3,
+          "seconds": 0.064346,
+          "retrieval_calls": 1,
+          "usage_source": "unavailable",
+          "input_tokens": null,
+          "output_tokens": null
+        },
+        "single": {
+          "answer": "现有证据不足以确定。",
+          "verified_citation_positions": [],
+          "error": null,
+          "calls": 1,
+          "seconds": 0.000692,
+          "retrieval_calls": 1,
+          "usage_source": "unavailable",
+          "input_tokens": null,
+          "output_tokens": null
+        }
+      }
+    },
+    {
+      "id": "gold-pilot-047",
+      "meeting": "150",
+      "evidence_sha256": "738de8737d89baa6cc51a3593fa0bcdc35fa34aee589d3adfe11f3a75762ae95",
+      "blind_order": [
+        "workflow",
+        "single"
+      ],
+      "arms": {
+        "workflow": {
+          "answer": "现有证据不足以确定。",
+          "verified_citation_positions": [],
+          "error": null,
+          "calls": 4,
+          "seconds": 0.035449,
+          "retrieval_calls": 1,
+          "usage_source": "unavailable",
+          "input_tokens": null,
+          "output_tokens": null
+        },
+        "single": {
+          "answer": "现有证据不足以确定。",
+          "verified_citation_positions": [],
+          "error": null,
+          "calls": 1,
+          "seconds": 0.000393,
+          "retrieval_calls": 1,
+          "usage_source": "unavailable",
+          "input_tokens": null,
+          "output_tokens": null
+        }
+      }
+    },
+    {
+      "id": "gold-pilot-050",
+      "meeting": "165",
+      "evidence_sha256": "3eae91579a7dc976455e13aa90e7ea313ac49e842bce6c520191a1c5b95e811a",
+      "blind_order": [
+        "single",
+        "workflow"
+      ],
+      "arms": {
+        "single": {
+          "answer": "现有证据不足以确定。",
+          "verified_citation_positions": [],
+          "error": null,
+          "calls": 1,
+          "seconds": 0.000235,
+          "retrieval_calls": 1,
+          "usage_source": "unavailable",
+          "input_tokens": null,
+          "output_tokens": null
+        },
+        "workflow": {
+          "answer": "现有证据不足以确定。",
+          "verified_citation_positions": [],
+          "error": null,
+          "calls": 4,
+          "seconds": 0.037919,
+          "retrieval_calls": 1,
+          "usage_source": "unavailable",
+          "input_tokens": null,
+          "output_tokens": null
+        }
+      }
+    },
+    {
+      "id": "gold-pilot-052",
+      "meeting": "172",
+      "evidence_sha256": "21ead847c7efc2ab0ff535507e235269ae9e3f842b57d642fd58b287408c9a0d",
+      "blind_order": [
+        "single",
+        "workflow"
+      ],
+      "arms": {
+        "single": {
+          "answer": "现有证据不足以确定。",
+          "verified_citation_positions": [],
+          "error": null,
+          "calls": 1,
+          "seconds": 0.000415,
+          "retrieval_calls": 1,
+          "usage_source": "unavailable",
+          "input_tokens": null,
+          "output_tokens": null
+        },
+        "workflow": {
+          "answer": "现有证据不足以确定。",
+          "verified_citation_positions": [],
+          "error": null,
+          "calls": 3,
+          "seconds": 0.035129,
+          "retrieval_calls": 1,
+          "usage_source": "unavailable",
+          "input_tokens": null,
+          "output_tokens": null
+        }
+      }
+    },
+    {
+      "id": "gold-pilot-055",
+      "meeting": "174",
+      "evidence_sha256": "9c2e55d1be2fcff38baa89d0c257e7d77e22f3d163569f9ecfb4024156fa0802",
+      "blind_order": [
+        "single",
+        "workflow"
+      ],
+      "arms": {
+        "single": {
+          "answer": "现有证据不足以确定。",
+          "verified_citation_positions": [],
+          "error": null,
+          "calls": 1,
+          "seconds": 0.000407,
+          "retrieval_calls": 1,
+          "usage_source": "unavailable",
+          "input_tokens": null,
+          "output_tokens": null
+        },
+        "workflow": {
+          "answer": "现有证据不足以确定。",
+          "verified_citation_positions": [],
+          "error": null,
+          "calls": 4,
+          "seconds": 0.129262,
+          "retrieval_calls": 1,
+          "usage_source": "unavailable",
+          "input_tokens": null,
+          "output_tokens": null
+        }
+      }
+    }
+  ],
+  "summary": {
+    "single": {
+      "errors": 0,
+      "calls": 5,
+      "p50_seconds": 0.000407,
+      "p95_seconds": 0.000692,
+      "input_tokens": null,
+      "output_tokens": null,
+      "estimated_cost": null
+    },
+    "workflow": {
+      "errors": 0,
+      "calls": 18,
+      "p50_seconds": 0.037919,
+      "p95_seconds": 0.129262,
+      "input_tokens": null,
+      "output_tokens": null,
+      "estimated_cost": null
+    }
+  },
+  "quality": null
+}

@@ -27,17 +27,23 @@
         <el-menu-item index="/tasks">
           <el-icon><Clock /></el-icon><span>任务队列</span>
         </el-menu-item>
+        <el-menu-item index="/query">
+          <el-icon><Search /></el-icon><span>智能查询</span>
+        </el-menu-item>
         <el-menu-item v-if="isAdmin" index="/feedback">
           <el-icon><ChatDotSquare /></el-icon><span>反馈管理</span>
         </el-menu-item>
+        <el-menu-item v-if="isAdmin" index="/users">
+          <el-icon><User /></el-icon><span>账号管理</span>
+        </el-menu-item>
         <el-menu-item index="/agent">
-          <el-icon><Cpu /></el-icon><span>Agent演示</span>
+          <el-icon><Cpu /></el-icon><span>Agent 助手</span>
         </el-menu-item>
-        <el-menu-item v-if="isAdmin" index="/trace">
+        <el-menu-item index="/tool-audits">
+          <el-icon><List /></el-icon><span>工具审计</span>
+        </el-menu-item>
+        <el-menu-item v-if="isAdmin && userStore.userInfo?.trace_available" index="/trace">
           <el-icon><Monitor /></el-icon><span>Trace监控</span>
-        </el-menu-item>
-        <el-menu-item index="/query">
-          <el-icon><Search /></el-icon><span>智能查询</span>
         </el-menu-item>
       </el-menu>
       <div style="padding:12px 16px;border-top:1px solid #2d3f52">
@@ -48,7 +54,7 @@
           <span style="color:#b0bec5;font-size:13px;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">
             {{ userStore.userInfo?.full_name || userStore.userInfo?.username }}
           </span>
-          <el-button link style="color:#b0bec5" @click="logout">退出</el-button>
+          <el-button link style="color:#b0bec5" :loading="loggingOut" @click="logout">退出</el-button>
         </div>
         <el-button v-else type="primary" size="small" style="width:100%" @click="$router.push('/login')">
           登录 / 注册
@@ -67,15 +73,16 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useUserStore } from '@/stores/user'
-import { Cpu, List, Upload, Checked, Folder, Search, Clock, ChatDotSquare, Monitor } from '@element-plus/icons-vue'
+import { Cpu, List, Upload, Checked, Folder, Search, Clock, ChatDotSquare, Monitor, User } from '@element-plus/icons-vue'
 
 const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
 const isAdmin = computed(() => userStore.userInfo?.role === 'admin')
+const loggingOut = ref(false)
 
 const titleMap = {
   '/meetings': '会议列表',
@@ -84,7 +91,9 @@ const titleMap = {
   '/documents': '文档库',
   '/tasks': '任务队列',
   '/feedback': '反馈管理',
+  '/users': '账号管理',
   '/agent': 'Agent智能助手',
+  '/tool-audits': '工具审计',
   '/trace': 'Trace监控',
   '/query': '智能查询',
 }
@@ -94,8 +103,16 @@ const pageTitle = computed(() => {
   return titleMap[route.path] || 'MeetingMind'
 })
 
-function logout() {
-  userStore.logout()
-  router.push('/login')
+async function logout() {
+  if (loggingOut.value) return
+  loggingOut.value = true
+  try {
+    await userStore.logoutCurrentSession()
+    await router.push('/login')
+  } catch {
+    // The request handler reports the failure, and the user can retry.
+  } finally {
+    loggingOut.value = false
+  }
 }
 </script>

@@ -10,7 +10,11 @@
 import re
 import time
 from typing import Optional, List, Dict, Tuple, Any
+from sqlalchemy import select
+
 from app.core.logger import app_logger
+from app.db.database import AsyncSessionLocal
+from app.models.risk_rule import RiskRule
 
 
 # 硬编码兜底规则（数据库不可用时使用）
@@ -63,19 +67,13 @@ class RiskRuleService:
         self._cache_time = 0
         app_logger.info("[RiskRuleService] 缓存已刷新，下次访问将重新加载")
 
-    def get_rules(self, tenant_id: Optional[str] = None) -> List[Dict[str, Any]]:
+    async def get_rules(self, tenant_id: Optional[str] = None) -> List[Dict[str, Any]]:
         """获取风险规则列表（按优先级排序）"""
-        rules = self._load_rules()
+        rules = await self._load_rules()
+        scoped = [r for r in rules if not r.get("tenant_id") or r["tenant_id"] == tenant_id]
+        return sorted(scoped, key=lambda r: r.get("priority", 0), reverse=True)
 
-        if tenant_id:
-            # 过滤租户规则 + 全局规则
-            rules = [r for r in rules if not r.get("tenant_id") or r.get("tenant_id") == tenant_id]
-
-        # 按优先级降序排列
-        rules.sort(key=lambda r: r.get("priority", 0), reverse=True)
-        return rules
-
-    def evaluate_risk(
+    async def evaluate_risk(
         self,
         question: str,
         tenant_id: Optional[str] = None,
@@ -89,7 +87,9 @@ class RiskRuleService:
             return "LOW", False, "空输入"
 
         normalized = question.lower()
-        rules = self.get_rules(tenant_id)
+        rules = await self.get_rules(tenant_id)
+        if not self._use_fallback:
+            rules += self._fallback_rules
 
         for rule in rules:
             if not rule.get("enabled", True):
@@ -101,7 +101,7 @@ class RiskRuleService:
 
         return "LOW", False, "未命中任何风险规则"
 
-    def _load_rules(self) -> List[Dict[str, Any]]:
+    async def _load_rules(self) -> List[Dict[str, Any]]:
         """加载规则（优先缓存，失败降级）"""
         now = time.time()
 
@@ -109,7 +109,7 @@ class RiskRuleService:
             return self._cache
 
         try:
-            rules = self._load_from_db()
+            rules = await self._load_from_db()
             if rules:
                 self._cache = rules
                 self._cache_time = now
@@ -123,35 +123,10 @@ class RiskRuleService:
             self._cache_time = now
             return self._fallback_rules
 
-    def _load_from_db(self) -> List[Dict[str, Any]]:
-        """从数据库加载规则（异步调用，这里做同步封装）"""
-        try:
-            from app.db.database import get_session
-            from sqlalchemy import select
-
-            import asyncio
-            loop = asyncio.get_event_loop()
-            if loop.is_running():
-                # 在 async 上下文中，使用 run_coroutine_threadsafe
-                # 简化处理：直接返回 fallback
-                raise RuntimeError("在异步上下文中，跳过同步数据库加载")
-
-            async def _load():
-                async with get_session() as session:
-                    result = await session.execute(
-                        select(
-                            __import__("app.models.risk_rule", fromlist=["RiskRule"]).RiskRule
-                        ).where(
-                            __import__("app.models.risk_rule", fromlist=["RiskRule"]).RiskRule.enabled == True
-                        )
-                    )
-                    rows = result.scalars().all()
-                    return [r.to_dict() for r in rows]
-
-            return loop.run_until_complete(_load())
-        except Exception as e:
-            app_logger.warning(f"[RiskRuleService] _load_from_db 失败: {e}")
-            raise
+    async def _load_from_db(self) -> List[Dict[str, Any]]:
+        async with AsyncSessionLocal() as session:
+            result = await session.execute(select(RiskRule).where(RiskRule.enabled.is_(True)))
+            return [rule.to_dict() for rule in result.scalars().all()]
 
     def _match_rule(self, normalized_question: str, rule: Dict[str, Any]) -> bool:
         """检查问题是否匹配规则"""
@@ -186,19 +161,10 @@ class RiskRuleService:
         """当前是否使用兜底规则"""
         return self._use_fallback
 
-    def add_rule(self, rule_data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    async def add_rule(self, rule_data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         """添加规则（写入数据库并刷新缓存）"""
         try:
-            import asyncio
-            loop = asyncio.get_event_loop()
-            if loop.is_running():
-                app_logger.warning("[RiskRuleService] 在异步上下文中无法同步添加规则")
-                return None
-
-            async def _add():
-                from app.db.database import get_session
-                from app.models.risk_rule import RiskRule
-                obj = RiskRule(**{
+            obj = RiskRule(**{
                     "name": rule_data.get("name", "自定义规则"),
                     "description": rule_data.get("description", ""),
                     "keywords": rule_data.get("keywords", []),
@@ -207,14 +173,13 @@ class RiskRuleService:
                     "tenant_id": rule_data.get("tenant_id"),
                     "priority": rule_data.get("priority", 50),
                     "match_mode": rule_data.get("match_mode", "contains"),
-                })
-                async with get_session() as session:
-                    session.add(obj)
-                    await session.commit()
-                    await session.refresh(obj)
-                return obj.to_dict()
-
-            result = loop.run_until_complete(_add())
+            })
+            async with AsyncSessionLocal() as session:
+                session.add(obj)
+                await session.flush()
+                await session.refresh(obj)
+                result = obj.to_dict()
+                await session.commit()
             self.reload()
             return result
         except Exception as e:

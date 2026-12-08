@@ -1,0 +1,2466 @@
+{
+  "schema_version": "meetingmind.policy-experiment.v1",
+  "dataset_hash": "1035fd25c0f133d5c0dc84b8142c53f8798640d6af284b3a01a91a1d97d5a31f",
+  "implementation_hashes": {
+    "controlled_optimization.py": "5033dc99c71e3e9dc5723e511ce1a54e42888100b83d7f93185eccdad8bb670a",
+    "retrieval_policy.py": "2a203fd1a92ff1c4e6f0d0b7f52d8e429878626f26141fb852295da87c228e0c",
+    "offline_metrics.py": "f8e32eff975f2e289bbe72a92bd6cee04ebdc28e5e0a715e9c704c71cc8f8f2e"
+  },
+  "scorer_version": "cached-ranking-ndcg-no-regressions.v1",
+  "sample_kinds": [
+    "public"
+  ],
+  "baseline_policy": {
+    "bm25_weight": 0.3,
+    "vector_weight": 0.7
+  },
+  "selected_policy": {
+    "bm25_weight": 0.0,
+    "vector_weight": 1.0
+  },
+  "baseline": {
+    "development": {
+      "mean_quality": 0.6428298121003795,
+      "cases": [
+        {
+          "case_id": "qa:vcsum:146:overall_summary_qa",
+          "quality": 0.6608397947263839,
+          "ranked_ids": [
+            "146:0003",
+            "146:0031",
+            "146:0005",
+            "146:0013",
+            "146:0011"
+          ],
+          "source_run_id": "gold-pilot-046"
+        },
+        {
+          "case_id": "qa:vcsum:150:150_0",
+          "quality": 0.8539316501572937,
+          "ranked_ids": [
+            "150:0002",
+            "150:0003",
+            "150:0000",
+            "150:0015",
+            "150:0004"
+          ],
+          "source_run_id": "gold-pilot-047"
+        },
+        {
+          "case_id": "qa:vcsum:150:overall_summary_qa",
+          "quality": 0.8539316501572937,
+          "ranked_ids": [
+            "150:0005",
+            "150:0003",
+            "150:0010",
+            "150:0004",
+            "150:0014"
+          ],
+          "source_run_id": "gold-pilot-049"
+        },
+        {
+          "case_id": "qa:vcsum:165:165_0",
+          "quality": 0.5296347172140421,
+          "ranked_ids": [
+            "165:0015",
+            "165:0000",
+            "165:0001",
+            "165:0012",
+            "165:0008"
+          ],
+          "source_run_id": "gold-pilot-050"
+        },
+        {
+          "case_id": "qa:vcsum:165:overall_summary_qa",
+          "quality": 0.6843515475204855,
+          "ranked_ids": [
+            "165:0008",
+            "165:0009",
+            "165:0012",
+            "165:0007",
+            "165:0004"
+          ],
+          "source_run_id": "gold-pilot-051"
+        },
+        {
+          "case_id": "qa:vcsum:172:172_0",
+          "quality": 0.16958010263680806,
+          "ranked_ids": [
+            "172:0058",
+            "172:0037",
+            "172:0002",
+            "172:0084",
+            "172:0049"
+          ],
+          "source_run_id": "gold-pilot-052"
+        },
+        {
+          "case_id": "qa:vcsum:172:overall_summary_qa",
+          "quality": 0.5296347172140421,
+          "ranked_ids": [
+            "172:0078",
+            "172:0084",
+            "172:0064",
+            "172:0058",
+            "172:0033"
+          ],
+          "source_run_id": "gold-pilot-054"
+        },
+        {
+          "case_id": "qa:vcsum:174:174_0",
+          "quality": 0.7227265726449519,
+          "ranked_ids": [
+            "174:0011",
+            "174:0000",
+            "174:0009",
+            "174:0016",
+            "174:0033"
+          ],
+          "source_run_id": "gold-pilot-055"
+        },
+        {
+          "case_id": "qa:vcsum:174:overall_summary_qa",
+          "quality": 1.0,
+          "ranked_ids": [
+            "174:0033",
+            "174:0000",
+            "174:0007",
+            "174:0006",
+            "174:0017"
+          ],
+          "source_run_id": "gold-pilot-056"
+        },
+        {
+          "case_id": "qa:vcsum:176:overall_summary_qa",
+          "quality": 0.7860137352654724,
+          "ranked_ids": [
+            "176:0022",
+            "176:0026",
+            "176:0013",
+            "176:0017",
+            "176:0031"
+          ],
+          "source_run_id": "gold-pilot-058"
+        },
+        {
+          "case_id": "qa:vcsum:193:overall_summary_qa",
+          "quality": 0.830419897363192,
+          "ranked_ids": [
+            "193:0010",
+            "193:0048",
+            "193:0056",
+            "193:0047",
+            "193:0004"
+          ],
+          "source_run_id": "gold-pilot-062"
+        },
+        {
+          "case_id": "qa:vcsum:208:overall_summary_qa",
+          "quality": 0.5147714448836774,
+          "ranked_ids": [
+            "208:0084",
+            "208:0112",
+            "208:0106",
+            "208:0087",
+            "208:0092"
+          ],
+          "source_run_id": "gold-pilot-065"
+        },
+        {
+          "case_id": "qa:vcsum:21:overall_summary_qa",
+          "quality": 0.6548086577531307,
+          "ranked_ids": [
+            "21:0059",
+            "21:0008",
+            "21:0044",
+            "21:0042",
+            "21:0043"
+          ],
+          "source_run_id": "gold-pilot-066"
+        },
+        {
+          "case_id": "qa:vcsum:221:overall_summary_qa",
+          "quality": 0.30078518014914984,
+          "ranked_ids": [
+            "221:0015",
+            "221:0001",
+            "221:0002",
+            "221:0012",
+            "221:0016"
+          ],
+          "source_run_id": "gold-pilot-068"
+        },
+        {
+          "case_id": "qa:vcsum:236:overall_summary_qa",
+          "quality": 0.830419897363192,
+          "ranked_ids": [
+            "236:0015",
+            "236:0019",
+            "236:0023",
+            "236:0022",
+            "236:0002"
+          ],
+          "source_run_id": "gold-pilot-069"
+        },
+        {
+          "case_id": "qa:vcsum:0:0_0",
+          "quality": 0.5296347172140421,
+          "ranked_ids": [
+            "0:0014",
+            "0:0004",
+            "0:0003",
+            "0:0001",
+            "0:0020"
+          ],
+          "source_run_id": "gold-pilot-031"
+        },
+        {
+          "case_id": "qa:vcsum:0:overall_summary_qa",
+          "quality": 0.14606834984270645,
+          "ranked_ids": [
+            "0:0014",
+            "0:0001",
+            "0:0000",
+            "0:0009",
+            "0:0023"
+          ],
+          "source_run_id": "gold-pilot-032"
+        },
+        {
+          "case_id": "qa:vcsum:110:110_3",
+          "quality": 0.5087403079104241,
+          "ranked_ids": [
+            "110:0008",
+            "110:0010",
+            "110:0004",
+            "110:0002",
+            "110:0003"
+          ],
+          "source_run_id": "gold-pilot-036"
+        },
+        {
+          "case_id": "qa:vcsum:110:overall_summary_qa",
+          "quality": 1.0,
+          "ranked_ids": [
+            "110:0014",
+            "110:0000",
+            "110:0004",
+            "110:0001",
+            "110:0020"
+          ],
+          "source_run_id": "gold-pilot-037"
+        },
+        {
+          "case_id": "qa:vcsum:120:120_0",
+          "quality": 0.830419897363192,
+          "ranked_ids": [
+            "120:0000",
+            "120:0002",
+            "120:0008",
+            "120:0001",
+            "120:0003"
+          ],
+          "source_run_id": "gold-pilot-038"
+        },
+        {
+          "case_id": "qa:vcsum:120:overall_summary_qa",
+          "quality": 1.0,
+          "ranked_ids": [
+            "120:0006",
+            "120:0018",
+            "120:0001",
+            "120:0014",
+            "120:0010"
+          ],
+          "source_run_id": "gold-pilot-040"
+        },
+        {
+          "case_id": "qa:vcsum:146:146_0",
+          "quality": 1.0,
+          "ranked_ids": [
+            "146:0013",
+            "146:0000",
+            "146:0002",
+            "146:0005",
+            "146:0003"
+          ],
+          "source_run_id": "gold-pilot-044"
+        },
+        {
+          "case_id": "qa:vcsum:110:110_0",
+          "quality": 0.6131471927654584,
+          "ranked_ids": [
+            "110:0000",
+            "110:0006",
+            "110:0010",
+            "110:0004",
+            "110:0011"
+          ],
+          "source_run_id": "gold-pilot-035"
+        },
+        {
+          "case_id": "qa:vcsum:120:120_1",
+          "quality": 0.6713860725233041,
+          "ranked_ids": [
+            "120:0006",
+            "120:0003",
+            "120:0002",
+            "120:0007",
+            "120:0014"
+          ],
+          "source_run_id": "gold-pilot-039"
+        },
+        {
+          "case_id": "qa:vcsum:146:146_1",
+          "quality": 0.3903800499921017,
+          "ranked_ids": [
+            "146:0013",
+            "146:0005",
+            "146:0019",
+            "146:0003",
+            "146:0010"
+          ],
+          "source_run_id": "gold-pilot-045"
+        },
+        {
+          "case_id": "qa:vcsum:150:150_3",
+          "quality": 0.46927872602275644,
+          "ranked_ids": [
+            "150:0017",
+            "150:0010",
+            "150:0003",
+            "150:0016",
+            "150:0013"
+          ],
+          "source_run_id": "gold-pilot-048"
+        },
+        {
+          "case_id": "qa:vcsum:172:172_6",
+          "quality": 0.4468535299918563,
+          "ranked_ids": [
+            "172:0003",
+            "172:0004",
+            "172:0072",
+            "172:0071",
+            "172:0075"
+          ],
+          "source_run_id": "gold-pilot-053"
+        },
+        {
+          "case_id": "qa:vcsum:176:176_0",
+          "quality": 0.4776237035032179,
+          "ranked_ids": [
+            "176:0004",
+            "176:0000",
+            "176:0001",
+            "176:0009",
+            "176:0003"
+          ],
+          "source_run_id": "gold-pilot-057"
+        },
+        {
+          "case_id": "qa:vcsum:221:221_2",
+          "quality": 0.6366824387328317,
+          "ranked_ids": [
+            "221:0022",
+            "221:0021",
+            "221:0023",
+            "221:0020",
+            "221:0015"
+          ],
+          "source_run_id": "gold-pilot-067"
+        }
+      ]
+    },
+    "validation": {
+      "mean_quality": 0.7204202544807239,
+      "cases": [
+        {
+          "case_id": "qa:vcsum:185:overall_summary_qa",
+          "quality": 0.6608397947263839,
+          "ranked_ids": [
+            "185:0012",
+            "185:0020",
+            "185:0021",
+            "185:0007",
+            "185:0044"
+          ],
+          "source_run_id": "gold-pilot-059"
+        },
+        {
+          "case_id": "qa:vcsum:191:overall_summary_qa",
+          "quality": 1.0,
+          "ranked_ids": [
+            "191:0004",
+            "191:0014",
+            "191:0015",
+            "191:0021",
+            "191:0010"
+          ],
+          "source_run_id": "gold-pilot-061"
+        },
+        {
+          "case_id": "qa:vcsum:201:overall_summary_qa",
+          "quality": 0.6548086577531307,
+          "ranked_ids": [
+            "201:0008",
+            "201:0072",
+            "201:0020",
+            "201:0010",
+            "201:0019"
+          ],
+          "source_run_id": "gold-pilot-064"
+        },
+        {
+          "case_id": "qa:vcsum:23:overall_summary_qa",
+          "quality": 0.8539316501572937,
+          "ranked_ids": [
+            "23:0008",
+            "23:0011",
+            "23:0002",
+            "23:0014",
+            "23:0004"
+          ],
+          "source_run_id": "gold-pilot-070"
+        },
+        {
+          "case_id": "qa:vcsum:108:108_0",
+          "quality": 0.4703652827859579,
+          "ranked_ids": [
+            "108:0003",
+            "108:0009",
+            "108:0116",
+            "108:0002",
+            "108:0000"
+          ],
+          "source_run_id": "gold-pilot-033"
+        },
+        {
+          "case_id": "qa:vcsum:108:overall_summary_qa",
+          "quality": 1.0,
+          "ranked_ids": [
+            "108:0095",
+            "108:0056",
+            "108:0087",
+            "108:0053",
+            "108:0070"
+          ],
+          "source_run_id": "gold-pilot-034"
+        },
+        {
+          "case_id": "qa:vcsum:125:125_0",
+          "quality": 0.8687949224876582,
+          "ranked_ids": [
+            "125:0004",
+            "125:0002",
+            "125:0005",
+            "125:0003",
+            "125:0007"
+          ],
+          "source_run_id": "gold-pilot-041"
+        },
+        {
+          "case_id": "qa:vcsum:125:overall_summary_qa",
+          "quality": 1.0,
+          "ranked_ids": [
+            "125:0008",
+            "125:0007",
+            "125:0027",
+            "125:0029",
+            "125:0022"
+          ],
+          "source_run_id": "gold-pilot-043"
+        },
+        {
+          "case_id": "qa:vcsum:125:125_3",
+          "quality": 0.4703652827859579,
+          "ranked_ids": [
+            "125:0021",
+            "125:0007",
+            "125:0003",
+            "125:0004",
+            "125:0019"
+          ],
+          "source_run_id": "gold-pilot-042"
+        },
+        {
+          "case_id": "qa:vcsum:191:191_0",
+          "quality": 0.6992148198508501,
+          "ranked_ids": [
+            "191:0000",
+            "191:0001",
+            "191:0010",
+            "191:0004",
+            "191:0019"
+          ],
+          "source_run_id": "gold-pilot-060"
+        },
+        {
+          "case_id": "qa:vcsum:201:201_0",
+          "quality": 0.24630238874073,
+          "ranked_ids": [
+            "201:0016",
+            "201:0004",
+            "201:0074",
+            "201:0033",
+            "201:0010"
+          ],
+          "source_run_id": "gold-pilot-063"
+        }
+      ]
+    }
+  },
+  "trials": [
+    {
+      "policy": {
+        "bm25_weight": 0.0,
+        "vector_weight": 1.0
+      },
+      "development": {
+        "mean_quality": 0.674491460267553,
+        "cases": [
+          {
+            "case_id": "qa:vcsum:146:overall_summary_qa",
+            "quality": 0.7860137352654724,
+            "ranked_ids": [
+              "146:0011",
+              "146:0010",
+              "146:0020",
+              "146:0000",
+              "146:0009"
+            ],
+            "source_run_id": "gold-pilot-046"
+          },
+          {
+            "case_id": "qa:vcsum:150:150_0",
+            "quality": 0.8539316501572937,
+            "ranked_ids": [
+              "150:0002",
+              "150:0003",
+              "150:0000",
+              "150:0015",
+              "150:0004"
+            ],
+            "source_run_id": "gold-pilot-047"
+          },
+          {
+            "case_id": "qa:vcsum:150:overall_summary_qa",
+            "quality": 0.4468535299918563,
+            "ranked_ids": [
+              "150:0012",
+              "150:0016",
+              "150:0019",
+              "150:0018",
+              "150:0009"
+            ],
+            "source_run_id": "gold-pilot-049"
+          },
+          {
+            "case_id": "qa:vcsum:165:165_0",
+            "quality": 0.5296347172140421,
+            "ranked_ids": [
+              "165:0015",
+              "165:0001",
+              "165:0012",
+              "165:0013",
+              "165:0011"
+            ],
+            "source_run_id": "gold-pilot-050"
+          },
+          {
+            "case_id": "qa:vcsum:165:overall_summary_qa",
+            "quality": 0.8687949224876582,
+            "ranked_ids": [
+              "165:0006",
+              "165:0005",
+              "165:0004",
+              "165:0008",
+              "165:0007"
+            ],
+            "source_run_id": "gold-pilot-051"
+          },
+          {
+            "case_id": "qa:vcsum:172:172_0",
+            "quality": 0.7227265726449519,
+            "ranked_ids": [
+              "172:0001",
+              "172:0002",
+              "172:0000",
+              "172:0035",
+              "172:0058"
+            ],
+            "source_run_id": "gold-pilot-052"
+          },
+          {
+            "case_id": "qa:vcsum:172:overall_summary_qa",
+            "quality": 0.16958010263680806,
+            "ranked_ids": [
+              "172:0000",
+              "172:0028",
+              "172:0040",
+              "172:0079",
+              "172:0080"
+            ],
+            "source_run_id": "gold-pilot-054"
+          },
+          {
+            "case_id": "qa:vcsum:174:174_0",
+            "quality": 0.8687949224876582,
+            "ranked_ids": [
+              "174:0011",
+              "174:0004",
+              "174:0009",
+              "174:0000",
+              "174:0033"
+            ],
+            "source_run_id": "gold-pilot-055"
+          },
+          {
+            "case_id": "qa:vcsum:174:overall_summary_qa",
+            "quality": 0.6608397947263839,
+            "ranked_ids": [
+              "174:0003",
+              "174:0009",
+              "174:0022",
+              "174:0007",
+              "174:0033"
+            ],
+            "source_run_id": "gold-pilot-056"
+          },
+          {
+            "case_id": "qa:vcsum:176:overall_summary_qa",
+            "quality": 0.830419897363192,
+            "ranked_ids": [
+              "176:0031",
+              "176:0018",
+              "176:0040",
+              "176:0036",
+              "176:0017"
+            ],
+            "source_run_id": "gold-pilot-058"
+          },
+          {
+            "case_id": "qa:vcsum:193:overall_summary_qa",
+            "quality": 0.6608397947263839,
+            "ranked_ids": [
+              "193:0056",
+              "193:0047",
+              "193:0048",
+              "193:0021",
+              "193:0052"
+            ],
+            "source_run_id": "gold-pilot-062"
+          },
+          {
+            "case_id": "qa:vcsum:208:overall_summary_qa",
+            "quality": 0.3156484524795145,
+            "ranked_ids": [
+              "208:0065",
+              "208:0042",
+              "208:0041",
+              "208:0164",
+              "208:0023"
+            ],
+            "source_run_id": "gold-pilot-065"
+          },
+          {
+            "case_id": "qa:vcsum:21:overall_summary_qa",
+            "quality": 1.0,
+            "ranked_ids": [
+              "21:0061",
+              "21:0052",
+              "21:0021",
+              "21:0059",
+              "21:0054"
+            ],
+            "source_run_id": "gold-pilot-066"
+          },
+          {
+            "case_id": "qa:vcsum:221:overall_summary_qa",
+            "quality": 0.6548086577531307,
+            "ranked_ids": [
+              "221:0016",
+              "221:0015",
+              "221:0024",
+              "221:0017",
+              "221:0022"
+            ],
+            "source_run_id": "gold-pilot-068"
+          },
+          {
+            "case_id": "qa:vcsum:236:overall_summary_qa",
+            "quality": 1.0,
+            "ranked_ids": [
+              "236:0012",
+              "236:0019",
+              "236:0003",
+              "236:0016",
+              "236:0015"
+            ],
+            "source_run_id": "gold-pilot-069"
+          },
+          {
+            "case_id": "qa:vcsum:0:0_0",
+            "quality": 0.6548086577531307,
+            "ranked_ids": [
+              "0:0004",
+              "0:0020",
+              "0:0003",
+              "0:0001",
+              "0:0002"
+            ],
+            "source_run_id": "gold-pilot-031"
+          },
+          {
+            "case_id": "qa:vcsum:0:overall_summary_qa",
+            "quality": 0.3156484524795145,
+            "ranked_ids": [
+              "0:0023",
+              "0:0028",
+              "0:0020",
+              "0:0021",
+              "0:0013"
+            ],
+            "source_run_id": "gold-pilot-032"
+          },
+          {
+            "case_id": "qa:vcsum:110:110_3",
+            "quality": 0.5531464700081437,
+            "ranked_ids": [
+              "110:0008",
+              "110:0004",
+              "110:0010",
+              "110:0002",
+              "110:0003"
+            ],
+            "source_run_id": "gold-pilot-036"
+          },
+          {
+            "case_id": "qa:vcsum:110:overall_summary_qa",
+            "quality": 0.6608397947263839,
+            "ranked_ids": [
+              "110:0023",
+              "110:0016",
+              "110:0007",
+              "110:0019",
+              "110:0001"
+            ],
+            "source_run_id": "gold-pilot-037"
+          },
+          {
+            "case_id": "qa:vcsum:120:120_0",
+            "quality": 0.8687949224876582,
+            "ranked_ids": [
+              "120:0002",
+              "120:0000",
+              "120:0001",
+              "120:0003",
+              "120:0015"
+            ],
+            "source_run_id": "gold-pilot-038"
+          },
+          {
+            "case_id": "qa:vcsum:120:overall_summary_qa",
+            "quality": 1.0,
+            "ranked_ids": [
+              "120:0018",
+              "120:0001",
+              "120:0013",
+              "120:0015",
+              "120:0007"
+            ],
+            "source_run_id": "gold-pilot-040"
+          },
+          {
+            "case_id": "qa:vcsum:146:146_0",
+            "quality": 1.0,
+            "ranked_ids": [
+              "146:0000",
+              "146:0013",
+              "146:0002",
+              "146:0009",
+              "146:0001"
+            ],
+            "source_run_id": "gold-pilot-044"
+          },
+          {
+            "case_id": "qa:vcsum:110:110_0",
+            "quality": 0.6131471927654584,
+            "ranked_ids": [
+              "110:0000",
+              "110:0004",
+              "110:0006",
+              "110:0007",
+              "110:0011"
+            ],
+            "source_run_id": "gold-pilot-035"
+          },
+          {
+            "case_id": "qa:vcsum:120:120_1",
+            "quality": 0.7039180890341347,
+            "ranked_ids": [
+              "120:0006",
+              "120:0003",
+              "120:0007",
+              "120:0002",
+              "120:0004"
+            ],
+            "source_run_id": "gold-pilot-039"
+          },
+          {
+            "case_id": "qa:vcsum:146:146_1",
+            "quality": 0.8318724637288826,
+            "ranked_ids": [
+              "146:0013",
+              "146:0015",
+              "146:0014",
+              "146:0019",
+              "146:0011"
+            ],
+            "source_run_id": "gold-pilot-045"
+          },
+          {
+            "case_id": "qa:vcsum:150:150_3",
+            "quality": 0.4776237035032179,
+            "ranked_ids": [
+              "150:0016",
+              "150:0018",
+              "150:0013",
+              "150:0005",
+              "150:0017"
+            ],
+            "source_run_id": "gold-pilot-048"
+          },
+          {
+            "case_id": "qa:vcsum:172:172_6",
+            "quality": 0.4703652827859579,
+            "ranked_ids": [
+              "172:0071",
+              "172:0003",
+              "172:0005",
+              "172:0038",
+              "172:0075"
+            ],
+            "source_run_id": "gold-pilot-053"
+          },
+          {
+            "case_id": "qa:vcsum:176:176_0",
+            "quality": 0.6508205185601091,
+            "ranked_ids": [
+              "176:0000",
+              "176:0004",
+              "176:0001",
+              "176:0020",
+              "176:0003"
+            ],
+            "source_run_id": "gold-pilot-057"
+          },
+          {
+            "case_id": "qa:vcsum:221:221_2",
+            "quality": 0.3903800499921017,
+            "ranked_ids": [
+              "221:0022",
+              "221:0015",
+              "221:0024",
+              "221:0018",
+              "221:0030"
+            ],
+            "source_run_id": "gold-pilot-067"
+          }
+        ]
+      }
+    },
+    {
+      "policy": {
+        "bm25_weight": 0.25,
+        "vector_weight": 0.75
+      },
+      "development": {
+        "mean_quality": 0.6437791045481912,
+        "cases": [
+          {
+            "case_id": "qa:vcsum:146:overall_summary_qa",
+            "quality": 0.6608397947263839,
+            "ranked_ids": [
+              "146:0003",
+              "146:0005",
+              "146:0031",
+              "146:0013",
+              "146:0011"
+            ],
+            "source_run_id": "gold-pilot-046"
+          },
+          {
+            "case_id": "qa:vcsum:150:150_0",
+            "quality": 0.8539316501572937,
+            "ranked_ids": [
+              "150:0002",
+              "150:0003",
+              "150:0000",
+              "150:0015",
+              "150:0004"
+            ],
+            "source_run_id": "gold-pilot-047"
+          },
+          {
+            "case_id": "qa:vcsum:150:overall_summary_qa",
+            "quality": 0.8539316501572937,
+            "ranked_ids": [
+              "150:0005",
+              "150:0003",
+              "150:0010",
+              "150:0004",
+              "150:0014"
+            ],
+            "source_run_id": "gold-pilot-049"
+          },
+          {
+            "case_id": "qa:vcsum:165:165_0",
+            "quality": 0.5296347172140421,
+            "ranked_ids": [
+              "165:0015",
+              "165:0000",
+              "165:0001",
+              "165:0012",
+              "165:0008"
+            ],
+            "source_run_id": "gold-pilot-050"
+          },
+          {
+            "case_id": "qa:vcsum:165:overall_summary_qa",
+            "quality": 0.6843515475204855,
+            "ranked_ids": [
+              "165:0008",
+              "165:0009",
+              "165:0012",
+              "165:0007",
+              "165:0004"
+            ],
+            "source_run_id": "gold-pilot-051"
+          },
+          {
+            "case_id": "qa:vcsum:172:172_0",
+            "quality": 0.16958010263680806,
+            "ranked_ids": [
+              "172:0058",
+              "172:0037",
+              "172:0002",
+              "172:0084",
+              "172:0049"
+            ],
+            "source_run_id": "gold-pilot-052"
+          },
+          {
+            "case_id": "qa:vcsum:172:overall_summary_qa",
+            "quality": 0.6164336326286644,
+            "ranked_ids": [
+              "172:0084",
+              "172:0078",
+              "172:0033",
+              "172:0058",
+              "172:0064"
+            ],
+            "source_run_id": "gold-pilot-054"
+          },
+          {
+            "case_id": "qa:vcsum:174:174_0",
+            "quality": 0.7227265726449519,
+            "ranked_ids": [
+              "174:0011",
+              "174:0000",
+              "174:0009",
+              "174:0033",
+              "174:0016"
+            ],
+            "source_run_id": "gold-pilot-055"
+          },
+          {
+            "case_id": "qa:vcsum:174:overall_summary_qa",
+            "quality": 0.8539316501572937,
+            "ranked_ids": [
+              "174:0033",
+              "174:0000",
+              "174:0007",
+              "174:0003",
+              "174:0009"
+            ],
+            "source_run_id": "gold-pilot-056"
+          },
+          {
+            "case_id": "qa:vcsum:176:overall_summary_qa",
+            "quality": 0.7860137352654724,
+            "ranked_ids": [
+              "176:0022",
+              "176:0026",
+              "176:0013",
+              "176:0017",
+              "176:0031"
+            ],
+            "source_run_id": "gold-pilot-058"
+          },
+          {
+            "case_id": "qa:vcsum:193:overall_summary_qa",
+            "quality": 0.7860137352654724,
+            "ranked_ids": [
+              "193:0010",
+              "193:0056",
+              "193:0048",
+              "193:0047",
+              "193:0004"
+            ],
+            "source_run_id": "gold-pilot-062"
+          },
+          {
+            "case_id": "qa:vcsum:208:overall_summary_qa",
+            "quality": 0.38356636737133565,
+            "ranked_ids": [
+              "208:0084",
+              "208:0112",
+              "208:0106",
+              "208:0065",
+              "208:0087"
+            ],
+            "source_run_id": "gold-pilot-065"
+          },
+          {
+            "case_id": "qa:vcsum:21:overall_summary_qa",
+            "quality": 0.830419897363192,
+            "ranked_ids": [
+              "21:0059",
+              "21:0044",
+              "21:0008",
+              "21:0042",
+              "21:0061"
+            ],
+            "source_run_id": "gold-pilot-066"
+          },
+          {
+            "case_id": "qa:vcsum:221:overall_summary_qa",
+            "quality": 0.27727342735504823,
+            "ranked_ids": [
+              "221:0015",
+              "221:0001",
+              "221:0012",
+              "221:0016",
+              "221:0002"
+            ],
+            "source_run_id": "gold-pilot-068"
+          },
+          {
+            "case_id": "qa:vcsum:236:overall_summary_qa",
+            "quality": 0.830419897363192,
+            "ranked_ids": [
+              "236:0015",
+              "236:0019",
+              "236:0023",
+              "236:0022",
+              "236:0002"
+            ],
+            "source_run_id": "gold-pilot-069"
+          },
+          {
+            "case_id": "qa:vcsum:0:0_0",
+            "quality": 0.6548086577531307,
+            "ranked_ids": [
+              "0:0004",
+              "0:0014",
+              "0:0003",
+              "0:0001",
+              "0:0020"
+            ],
+            "source_run_id": "gold-pilot-031"
+          },
+          {
+            "case_id": "qa:vcsum:0:overall_summary_qa",
+            "quality": 0.13120507751234178,
+            "ranked_ids": [
+              "0:0014",
+              "0:0001",
+              "0:0000",
+              "0:0023",
+              "0:0009"
+            ],
+            "source_run_id": "gold-pilot-032"
+          },
+          {
+            "case_id": "qa:vcsum:110:110_3",
+            "quality": 0.5087403079104241,
+            "ranked_ids": [
+              "110:0008",
+              "110:0010",
+              "110:0004",
+              "110:0002",
+              "110:0003"
+            ],
+            "source_run_id": "gold-pilot-036"
+          },
+          {
+            "case_id": "qa:vcsum:110:overall_summary_qa",
+            "quality": 1.0,
+            "ranked_ids": [
+              "110:0014",
+              "110:0000",
+              "110:0004",
+              "110:0001",
+              "110:0020"
+            ],
+            "source_run_id": "gold-pilot-037"
+          },
+          {
+            "case_id": "qa:vcsum:120:120_0",
+            "quality": 0.830419897363192,
+            "ranked_ids": [
+              "120:0000",
+              "120:0002",
+              "120:0008",
+              "120:0001",
+              "120:0003"
+            ],
+            "source_run_id": "gold-pilot-038"
+          },
+          {
+            "case_id": "qa:vcsum:120:overall_summary_qa",
+            "quality": 1.0,
+            "ranked_ids": [
+              "120:0018",
+              "120:0001",
+              "120:0006",
+              "120:0014",
+              "120:0013"
+            ],
+            "source_run_id": "gold-pilot-040"
+          },
+          {
+            "case_id": "qa:vcsum:146:146_0",
+            "quality": 1.0,
+            "ranked_ids": [
+              "146:0013",
+              "146:0000",
+              "146:0002",
+              "146:0005",
+              "146:0003"
+            ],
+            "source_run_id": "gold-pilot-044"
+          },
+          {
+            "case_id": "qa:vcsum:110:110_0",
+            "quality": 0.6131471927654584,
+            "ranked_ids": [
+              "110:0000",
+              "110:0006",
+              "110:0004",
+              "110:0010",
+              "110:0011"
+            ],
+            "source_run_id": "gold-pilot-035"
+          },
+          {
+            "case_id": "qa:vcsum:120:120_1",
+            "quality": 0.6713860725233041,
+            "ranked_ids": [
+              "120:0006",
+              "120:0003",
+              "120:0002",
+              "120:0007",
+              "120:0014"
+            ],
+            "source_run_id": "gold-pilot-039"
+          },
+          {
+            "case_id": "qa:vcsum:146:146_1",
+            "quality": 0.3903800499921017,
+            "ranked_ids": [
+              "146:0013",
+              "146:0019",
+              "146:0005",
+              "146:0003",
+              "146:0010"
+            ],
+            "source_run_id": "gold-pilot-045"
+          },
+          {
+            "case_id": "qa:vcsum:150:150_3",
+            "quality": 0.46927872602275644,
+            "ranked_ids": [
+              "150:0017",
+              "150:0010",
+              "150:0016",
+              "150:0003",
+              "150:0013"
+            ],
+            "source_run_id": "gold-pilot-048"
+          },
+          {
+            "case_id": "qa:vcsum:172:172_6",
+            "quality": 0.4468535299918563,
+            "ranked_ids": [
+              "172:0003",
+              "172:0004",
+              "172:0072",
+              "172:0071",
+              "172:0075"
+            ],
+            "source_run_id": "gold-pilot-053"
+          },
+          {
+            "case_id": "qa:vcsum:176:176_0",
+            "quality": 0.4776237035032179,
+            "ranked_ids": [
+              "176:0004",
+              "176:0000",
+              "176:0001",
+              "176:0009",
+              "176:0003"
+            ],
+            "source_run_id": "gold-pilot-057"
+          },
+          {
+            "case_id": "qa:vcsum:221:221_2",
+            "quality": 0.6366824387328317,
+            "ranked_ids": [
+              "221:0022",
+              "221:0021",
+              "221:0015",
+              "221:0023",
+              "221:0020"
+            ],
+            "source_run_id": "gold-pilot-067"
+          }
+        ]
+      }
+    },
+    {
+      "policy": {
+        "bm25_weight": 0.5,
+        "vector_weight": 0.5
+      },
+      "development": {
+        "mean_quality": 0.649609749129449,
+        "cases": [
+          {
+            "case_id": "qa:vcsum:146:overall_summary_qa",
+            "quality": 0.6608397947263839,
+            "ranked_ids": [
+              "146:0003",
+              "146:0031",
+              "146:0005",
+              "146:0013",
+              "146:0017"
+            ],
+            "source_run_id": "gold-pilot-046"
+          },
+          {
+            "case_id": "qa:vcsum:150:150_0",
+            "quality": 0.8539316501572937,
+            "ranked_ids": [
+              "150:0002",
+              "150:0003",
+              "150:0000",
+              "150:0015",
+              "150:0004"
+            ],
+            "source_run_id": "gold-pilot-047"
+          },
+          {
+            "case_id": "qa:vcsum:150:overall_summary_qa",
+            "quality": 0.8687949224876582,
+            "ranked_ids": [
+              "150:0003",
+              "150:0005",
+              "150:0010",
+              "150:0014",
+              "150:0004"
+            ],
+            "source_run_id": "gold-pilot-049"
+          },
+          {
+            "case_id": "qa:vcsum:165:165_0",
+            "quality": 0.6548086577531307,
+            "ranked_ids": [
+              "165:0000",
+              "165:0015",
+              "165:0001",
+              "165:0012",
+              "165:0008"
+            ],
+            "source_run_id": "gold-pilot-050"
+          },
+          {
+            "case_id": "qa:vcsum:165:overall_summary_qa",
+            "quality": 0.6843515475204855,
+            "ranked_ids": [
+              "165:0009",
+              "165:0008",
+              "165:0012",
+              "165:0007",
+              "165:0004"
+            ],
+            "source_run_id": "gold-pilot-051"
+          },
+          {
+            "case_id": "qa:vcsum:172:172_0",
+            "quality": 0.13120507751234178,
+            "ranked_ids": [
+              "172:0037",
+              "172:0058",
+              "172:0049",
+              "172:0084",
+              "172:0002"
+            ],
+            "source_run_id": "gold-pilot-052"
+          },
+          {
+            "case_id": "qa:vcsum:172:overall_summary_qa",
+            "quality": 0.5296347172140421,
+            "ranked_ids": [
+              "172:0078",
+              "172:0084",
+              "172:0064",
+              "172:0058",
+              "172:0033"
+            ],
+            "source_run_id": "gold-pilot-054"
+          },
+          {
+            "case_id": "qa:vcsum:174:174_0",
+            "quality": 0.6548086577531307,
+            "ranked_ids": [
+              "174:0000",
+              "174:0016",
+              "174:0011",
+              "174:0009",
+              "174:0033"
+            ],
+            "source_run_id": "gold-pilot-055"
+          },
+          {
+            "case_id": "qa:vcsum:174:overall_summary_qa",
+            "quality": 1.0,
+            "ranked_ids": [
+              "174:0000",
+              "174:0033",
+              "174:0007",
+              "174:0006",
+              "174:0017"
+            ],
+            "source_run_id": "gold-pilot-056"
+          },
+          {
+            "case_id": "qa:vcsum:176:overall_summary_qa",
+            "quality": 0.7860137352654724,
+            "ranked_ids": [
+              "176:0022",
+              "176:0026",
+              "176:0013",
+              "176:0010",
+              "176:0017"
+            ],
+            "source_run_id": "gold-pilot-058"
+          },
+          {
+            "case_id": "qa:vcsum:193:overall_summary_qa",
+            "quality": 1.0,
+            "ranked_ids": [
+              "193:0010",
+              "193:0003",
+              "193:0048",
+              "193:0004",
+              "193:0043"
+            ],
+            "source_run_id": "gold-pilot-062"
+          },
+          {
+            "case_id": "qa:vcsum:208:overall_summary_qa",
+            "quality": 0.5147714448836774,
+            "ranked_ids": [
+              "208:0084",
+              "208:0106",
+              "208:0112",
+              "208:0087",
+              "208:0092"
+            ],
+            "source_run_id": "gold-pilot-065"
+          },
+          {
+            "case_id": "qa:vcsum:21:overall_summary_qa",
+            "quality": 0.5296347172140421,
+            "ranked_ids": [
+              "21:0008",
+              "21:0059",
+              "21:0042",
+              "21:0044",
+              "21:0043"
+            ],
+            "source_run_id": "gold-pilot-066"
+          },
+          {
+            "case_id": "qa:vcsum:221:overall_summary_qa",
+            "quality": 0.16958010263680806,
+            "ranked_ids": [
+              "221:0015",
+              "221:0001",
+              "221:0002",
+              "221:0012",
+              "221:0023"
+            ],
+            "source_run_id": "gold-pilot-068"
+          },
+          {
+            "case_id": "qa:vcsum:236:overall_summary_qa",
+            "quality": 0.830419897363192,
+            "ranked_ids": [
+              "236:0015",
+              "236:0019",
+              "236:0023",
+              "236:0002",
+              "236:0022"
+            ],
+            "source_run_id": "gold-pilot-069"
+          },
+          {
+            "case_id": "qa:vcsum:0:0_0",
+            "quality": 0.5296347172140421,
+            "ranked_ids": [
+              "0:0014",
+              "0:0003",
+              "0:0001",
+              "0:0004",
+              "0:0020"
+            ],
+            "source_run_id": "gold-pilot-031"
+          },
+          {
+            "case_id": "qa:vcsum:0:overall_summary_qa",
+            "quality": 0.16958010263680806,
+            "ranked_ids": [
+              "0:0014",
+              "0:0001",
+              "0:0009",
+              "0:0000",
+              "0:0030"
+            ],
+            "source_run_id": "gold-pilot-032"
+          },
+          {
+            "case_id": "qa:vcsum:110:110_3",
+            "quality": 0.7860137352654724,
+            "ranked_ids": [
+              "110:0008",
+              "110:0010",
+              "110:0004",
+              "110:0011",
+              "110:0005"
+            ],
+            "source_run_id": "gold-pilot-036"
+          },
+          {
+            "case_id": "qa:vcsum:110:overall_summary_qa",
+            "quality": 1.0,
+            "ranked_ids": [
+              "110:0014",
+              "110:0000",
+              "110:0020",
+              "110:0004",
+              "110:0001"
+            ],
+            "source_run_id": "gold-pilot-037"
+          },
+          {
+            "case_id": "qa:vcsum:120:120_0",
+            "quality": 0.830419897363192,
+            "ranked_ids": [
+              "120:0000",
+              "120:0002",
+              "120:0008",
+              "120:0003",
+              "120:0001"
+            ],
+            "source_run_id": "gold-pilot-038"
+          },
+          {
+            "case_id": "qa:vcsum:120:overall_summary_qa",
+            "quality": 1.0,
+            "ranked_ids": [
+              "120:0006",
+              "120:0018",
+              "120:0001",
+              "120:0014",
+              "120:0010"
+            ],
+            "source_run_id": "gold-pilot-040"
+          },
+          {
+            "case_id": "qa:vcsum:146:146_0",
+            "quality": 1.0,
+            "ranked_ids": [
+              "146:0013",
+              "146:0000",
+              "146:0002",
+              "146:0005",
+              "146:0003"
+            ],
+            "source_run_id": "gold-pilot-044"
+          },
+          {
+            "case_id": "qa:vcsum:110:110_0",
+            "quality": 0.6131471927654584,
+            "ranked_ids": [
+              "110:0000",
+              "110:0006",
+              "110:0010",
+              "110:0011",
+              "110:0004"
+            ],
+            "source_run_id": "gold-pilot-035"
+          },
+          {
+            "case_id": "qa:vcsum:120:120_1",
+            "quality": 0.6713860725233041,
+            "ranked_ids": [
+              "120:0006",
+              "120:0002",
+              "120:0003",
+              "120:0007",
+              "120:0014"
+            ],
+            "source_run_id": "gold-pilot-039"
+          },
+          {
+            "case_id": "qa:vcsum:146:146_1",
+            "quality": 0.3903800499921017,
+            "ranked_ids": [
+              "146:0013",
+              "146:0005",
+              "146:0003",
+              "146:0019",
+              "146:0021"
+            ],
+            "source_run_id": "gold-pilot-045"
+          },
+          {
+            "case_id": "qa:vcsum:150:150_3",
+            "quality": 0.46927872602275644,
+            "ranked_ids": [
+              "150:0017",
+              "150:0010",
+              "150:0003",
+              "150:0016",
+              "150:0007"
+            ],
+            "source_run_id": "gold-pilot-048"
+          },
+          {
+            "case_id": "qa:vcsum:172:172_6",
+            "quality": 0.4468535299918563,
+            "ranked_ids": [
+              "172:0003",
+              "172:0004",
+              "172:0072",
+              "172:0075",
+              "172:0071"
+            ],
+            "source_run_id": "gold-pilot-053"
+          },
+          {
+            "case_id": "qa:vcsum:176:176_0",
+            "quality": 0.4776237035032179,
+            "ranked_ids": [
+              "176:0004",
+              "176:0000",
+              "176:0001",
+              "176:0009",
+              "176:0003"
+            ],
+            "source_run_id": "gold-pilot-057"
+          },
+          {
+            "case_id": "qa:vcsum:221:221_2",
+            "quality": 0.5855700749881525,
+            "ranked_ids": [
+              "221:0022",
+              "221:0020",
+              "221:0021",
+              "221:0023",
+              "221:0015"
+            ],
+            "source_run_id": "gold-pilot-067"
+          }
+        ]
+      }
+    },
+    {
+      "policy": {
+        "bm25_weight": 0.75,
+        "vector_weight": 0.25
+      },
+      "development": {
+        "mean_quality": 0.6412121920776599,
+        "cases": [
+          {
+            "case_id": "qa:vcsum:146:overall_summary_qa",
+            "quality": 0.7860137352654724,
+            "ranked_ids": [
+              "146:0031",
+              "146:0003",
+              "146:0005",
+              "146:0013",
+              "146:0017"
+            ],
+            "source_run_id": "gold-pilot-046"
+          },
+          {
+            "case_id": "qa:vcsum:150:150_0",
+            "quality": 0.8539316501572937,
+            "ranked_ids": [
+              "150:0002",
+              "150:0003",
+              "150:0000",
+              "150:0015",
+              "150:0004"
+            ],
+            "source_run_id": "gold-pilot-047"
+          },
+          {
+            "case_id": "qa:vcsum:150:overall_summary_qa",
+            "quality": 0.8687949224876582,
+            "ranked_ids": [
+              "150:0003",
+              "150:0005",
+              "150:0010",
+              "150:0014",
+              "150:0004"
+            ],
+            "source_run_id": "gold-pilot-049"
+          },
+          {
+            "case_id": "qa:vcsum:165:165_0",
+            "quality": 0.6548086577531307,
+            "ranked_ids": [
+              "165:0000",
+              "165:0015",
+              "165:0001",
+              "165:0012",
+              "165:0008"
+            ],
+            "source_run_id": "gold-pilot-050"
+          },
+          {
+            "case_id": "qa:vcsum:165:overall_summary_qa",
+            "quality": 0.6843515475204855,
+            "ranked_ids": [
+              "165:0009",
+              "165:0008",
+              "165:0012",
+              "165:0007",
+              "165:0004"
+            ],
+            "source_run_id": "gold-pilot-051"
+          },
+          {
+            "case_id": "qa:vcsum:172:172_0",
+            "quality": 0.0,
+            "ranked_ids": [
+              "172:0037",
+              "172:0058",
+              "172:0049",
+              "172:0053",
+              "172:0084"
+            ],
+            "source_run_id": "gold-pilot-052"
+          },
+          {
+            "case_id": "qa:vcsum:172:overall_summary_qa",
+            "quality": 0.6608397947263839,
+            "ranked_ids": [
+              "172:0078",
+              "172:0084",
+              "172:0064",
+              "172:0058",
+              "172:0034"
+            ],
+            "source_run_id": "gold-pilot-054"
+          },
+          {
+            "case_id": "qa:vcsum:174:174_0",
+            "quality": 0.5296347172140421,
+            "ranked_ids": [
+              "174:0016",
+              "174:0000",
+              "174:0011",
+              "174:0009",
+              "174:0033"
+            ],
+            "source_run_id": "gold-pilot-055"
+          },
+          {
+            "case_id": "qa:vcsum:174:overall_summary_qa",
+            "quality": 1.0,
+            "ranked_ids": [
+              "174:0000",
+              "174:0033",
+              "174:0007",
+              "174:0006",
+              "174:0017"
+            ],
+            "source_run_id": "gold-pilot-056"
+          },
+          {
+            "case_id": "qa:vcsum:176:overall_summary_qa",
+            "quality": 0.7860137352654724,
+            "ranked_ids": [
+              "176:0022",
+              "176:0026",
+              "176:0013",
+              "176:0010",
+              "176:0017"
+            ],
+            "source_run_id": "gold-pilot-058"
+          },
+          {
+            "case_id": "qa:vcsum:193:overall_summary_qa",
+            "quality": 1.0,
+            "ranked_ids": [
+              "193:0010",
+              "193:0003",
+              "193:0004",
+              "193:0048",
+              "193:0043"
+            ],
+            "source_run_id": "gold-pilot-062"
+          },
+          {
+            "case_id": "qa:vcsum:208:overall_summary_qa",
+            "quality": 0.4468535299918563,
+            "ranked_ids": [
+              "208:0084",
+              "208:0087",
+              "208:0106",
+              "208:0092",
+              "208:0112"
+            ],
+            "source_run_id": "gold-pilot-065"
+          },
+          {
+            "case_id": "qa:vcsum:21:overall_summary_qa",
+            "quality": 0.5296347172140421,
+            "ranked_ids": [
+              "21:0008",
+              "21:0059",
+              "21:0042",
+              "21:0044",
+              "21:0043"
+            ],
+            "source_run_id": "gold-pilot-066"
+          },
+          {
+            "case_id": "qa:vcsum:221:overall_summary_qa",
+            "quality": 0.16958010263680806,
+            "ranked_ids": [
+              "221:0015",
+              "221:0001",
+              "221:0002",
+              "221:0012",
+              "221:0023"
+            ],
+            "source_run_id": "gold-pilot-068"
+          },
+          {
+            "case_id": "qa:vcsum:236:overall_summary_qa",
+            "quality": 0.830419897363192,
+            "ranked_ids": [
+              "236:0015",
+              "236:0019",
+              "236:0023",
+              "236:0002",
+              "236:0021"
+            ],
+            "source_run_id": "gold-pilot-069"
+          },
+          {
+            "case_id": "qa:vcsum:0:0_0",
+            "quality": 0.5296347172140421,
+            "ranked_ids": [
+              "0:0014",
+              "0:0003",
+              "0:0001",
+              "0:0004",
+              "0:0011"
+            ],
+            "source_run_id": "gold-pilot-031"
+          },
+          {
+            "case_id": "qa:vcsum:0:overall_summary_qa",
+            "quality": 0.16958010263680806,
+            "ranked_ids": [
+              "0:0014",
+              "0:0001",
+              "0:0009",
+              "0:0030",
+              "0:0000"
+            ],
+            "source_run_id": "gold-pilot-032"
+          },
+          {
+            "case_id": "qa:vcsum:110:110_3",
+            "quality": 0.7860137352654724,
+            "ranked_ids": [
+              "110:0008",
+              "110:0010",
+              "110:0011",
+              "110:0005",
+              "110:0004"
+            ],
+            "source_run_id": "gold-pilot-036"
+          },
+          {
+            "case_id": "qa:vcsum:110:overall_summary_qa",
+            "quality": 1.0,
+            "ranked_ids": [
+              "110:0014",
+              "110:0000",
+              "110:0020",
+              "110:0004",
+              "110:0012"
+            ],
+            "source_run_id": "gold-pilot-037"
+          },
+          {
+            "case_id": "qa:vcsum:120:120_0",
+            "quality": 0.7860137352654724,
+            "ranked_ids": [
+              "120:0000",
+              "120:0008",
+              "120:0002",
+              "120:0006",
+              "120:0003"
+            ],
+            "source_run_id": "gold-pilot-038"
+          },
+          {
+            "case_id": "qa:vcsum:120:overall_summary_qa",
+            "quality": 1.0,
+            "ranked_ids": [
+              "120:0006",
+              "120:0018",
+              "120:0001",
+              "120:0014",
+              "120:0010"
+            ],
+            "source_run_id": "gold-pilot-040"
+          },
+          {
+            "case_id": "qa:vcsum:146:146_0",
+            "quality": 1.0,
+            "ranked_ids": [
+              "146:0013",
+              "146:0002",
+              "146:0005",
+              "146:0003",
+              "146:0000"
+            ],
+            "source_run_id": "gold-pilot-044"
+          },
+          {
+            "case_id": "qa:vcsum:110:110_0",
+            "quality": 0.6131471927654584,
+            "ranked_ids": [
+              "110:0000",
+              "110:0006",
+              "110:0010",
+              "110:0011",
+              "110:0007"
+            ],
+            "source_run_id": "gold-pilot-035"
+          },
+          {
+            "case_id": "qa:vcsum:120:120_1",
+            "quality": 0.8529278650606567,
+            "ranked_ids": [
+              "120:0006",
+              "120:0002",
+              "120:0003",
+              "120:0007",
+              "120:0008"
+            ],
+            "source_run_id": "gold-pilot-039"
+          },
+          {
+            "case_id": "qa:vcsum:146:146_1",
+            "quality": 0.3903800499921017,
+            "ranked_ids": [
+              "146:0013",
+              "146:0005",
+              "146:0003",
+              "146:0021",
+              "146:0031"
+            ],
+            "source_run_id": "gold-pilot-045"
+          },
+          {
+            "case_id": "qa:vcsum:150:150_3",
+            "quality": 0.46927872602275644,
+            "ranked_ids": [
+              "150:0017",
+              "150:0010",
+              "150:0003",
+              "150:0007",
+              "150:0000"
+            ],
+            "source_run_id": "gold-pilot-048"
+          },
+          {
+            "case_id": "qa:vcsum:172:172_6",
+            "quality": 0.3156484524795145,
+            "ranked_ids": [
+              "172:0003",
+              "172:0004",
+              "172:0072",
+              "172:0075",
+              "172:0019"
+            ],
+            "source_run_id": "gold-pilot-053"
+          },
+          {
+            "case_id": "qa:vcsum:176:176_0",
+            "quality": 0.2960819109658652,
+            "ranked_ids": [
+              "176:0004",
+              "176:0000",
+              "176:0001",
+              "176:0009",
+              "176:0022"
+            ],
+            "source_run_id": "gold-pilot-057"
+          },
+          {
+            "case_id": "qa:vcsum:221:221_2",
+            "quality": 0.5855700749881525,
+            "ranked_ids": [
+              "221:0022",
+              "221:0020",
+              "221:0021",
+              "221:0023",
+              "221:0015"
+            ],
+            "source_run_id": "gold-pilot-067"
+          }
+        ]
+      }
+    },
+    {
+      "policy": {
+        "bm25_weight": 1.0,
+        "vector_weight": 0.0
+      },
+      "development": {
+        "mean_quality": 0.6245005282422482,
+        "cases": [
+          {
+            "case_id": "qa:vcsum:146:overall_summary_qa",
+            "quality": 0.7860137352654724,
+            "ranked_ids": [
+              "146:0031",
+              "146:0003",
+              "146:0005",
+              "146:0017",
+              "146:0013"
+            ],
+            "source_run_id": "gold-pilot-046"
+          },
+          {
+            "case_id": "qa:vcsum:150:150_0",
+            "quality": 0.8539316501572937,
+            "ranked_ids": [
+              "150:0002",
+              "150:0003",
+              "150:0000",
+              "150:0015",
+              "150:0004"
+            ],
+            "source_run_id": "gold-pilot-047"
+          },
+          {
+            "case_id": "qa:vcsum:150:overall_summary_qa",
+            "quality": 0.8687949224876582,
+            "ranked_ids": [
+              "150:0003",
+              "150:0005",
+              "150:0010",
+              "150:0014",
+              "150:0004"
+            ],
+            "source_run_id": "gold-pilot-049"
+          },
+          {
+            "case_id": "qa:vcsum:165:165_0",
+            "quality": 0.6548086577531307,
+            "ranked_ids": [
+              "165:0000",
+              "165:0015",
+              "165:0001",
+              "165:0012",
+              "165:0008"
+            ],
+            "source_run_id": "gold-pilot-050"
+          },
+          {
+            "case_id": "qa:vcsum:165:overall_summary_qa",
+            "quality": 0.5531464700081437,
+            "ranked_ids": [
+              "165:0009",
+              "165:0008",
+              "165:0012",
+              "165:0007",
+              "165:0002"
+            ],
+            "source_run_id": "gold-pilot-051"
+          },
+          {
+            "case_id": "qa:vcsum:172:172_0",
+            "quality": 0.0,
+            "ranked_ids": [
+              "172:0037",
+              "172:0058",
+              "172:0053",
+              "172:0049",
+              "172:0084"
+            ],
+            "source_run_id": "gold-pilot-052"
+          },
+          {
+            "case_id": "qa:vcsum:172:overall_summary_qa",
+            "quality": 0.6608397947263839,
+            "ranked_ids": [
+              "172:0078",
+              "172:0064",
+              "172:0084",
+              "172:0058",
+              "172:0034"
+            ],
+            "source_run_id": "gold-pilot-054"
+          },
+          {
+            "case_id": "qa:vcsum:174:174_0",
+            "quality": 0.5296347172140421,
+            "ranked_ids": [
+              "174:0016",
+              "174:0000",
+              "174:0011",
+              "174:0009",
+              "174:0033"
+            ],
+            "source_run_id": "gold-pilot-055"
+          },
+          {
+            "case_id": "qa:vcsum:174:overall_summary_qa",
+            "quality": 1.0,
+            "ranked_ids": [
+              "174:0000",
+              "174:0033",
+              "174:0007",
+              "174:0006",
+              "174:0017"
+            ],
+            "source_run_id": "gold-pilot-056"
+          },
+          {
+            "case_id": "qa:vcsum:176:overall_summary_qa",
+            "quality": 0.7860137352654724,
+            "ranked_ids": [
+              "176:0022",
+              "176:0026",
+              "176:0013",
+              "176:0010",
+              "176:0000"
+            ],
+            "source_run_id": "gold-pilot-058"
+          },
+          {
+            "case_id": "qa:vcsum:193:overall_summary_qa",
+            "quality": 0.8687949224876582,
+            "ranked_ids": [
+              "193:0010",
+              "193:0003",
+              "193:0004",
+              "193:0043",
+              "193:0053"
+            ],
+            "source_run_id": "gold-pilot-062"
+          },
+          {
+            "case_id": "qa:vcsum:208:overall_summary_qa",
+            "quality": 0.4468535299918563,
+            "ranked_ids": [
+              "208:0084",
+              "208:0087",
+              "208:0092",
+              "208:0106",
+              "208:0112"
+            ],
+            "source_run_id": "gold-pilot-065"
+          },
+          {
+            "case_id": "qa:vcsum:21:overall_summary_qa",
+            "quality": 0.5147714448836774,
+            "ranked_ids": [
+              "21:0008",
+              "21:0042",
+              "21:0059",
+              "21:0043",
+              "21:0044"
+            ],
+            "source_run_id": "gold-pilot-066"
+          },
+          {
+            "case_id": "qa:vcsum:221:overall_summary_qa",
+            "quality": 0.21398626473452756,
+            "ranked_ids": [
+              "221:0015",
+              "221:0002",
+              "221:0001",
+              "221:0012",
+              "221:0026"
+            ],
+            "source_run_id": "gold-pilot-068"
+          },
+          {
+            "case_id": "qa:vcsum:236:overall_summary_qa",
+            "quality": 0.8539316501572937,
+            "ranked_ids": [
+              "236:0015",
+              "236:0019",
+              "236:0002",
+              "236:0023",
+              "236:0021"
+            ],
+            "source_run_id": "gold-pilot-069"
+          },
+          {
+            "case_id": "qa:vcsum:0:0_0",
+            "quality": 0.5296347172140421,
+            "ranked_ids": [
+              "0:0014",
+              "0:0001",
+              "0:0003",
+              "0:0004",
+              "0:0011"
+            ],
+            "source_run_id": "gold-pilot-031"
+          },
+          {
+            "case_id": "qa:vcsum:0:overall_summary_qa",
+            "quality": 0.30078518014914984,
+            "ranked_ids": [
+              "0:0014",
+              "0:0001",
+              "0:0009",
+              "0:0030",
+              "0:0007"
+            ],
+            "source_run_id": "gold-pilot-032"
+          },
+          {
+            "case_id": "qa:vcsum:110:110_3",
+            "quality": 0.6548086577531307,
+            "ranked_ids": [
+              "110:0008",
+              "110:0010",
+              "110:0011",
+              "110:0005",
+              "110:0006"
+            ],
+            "source_run_id": "gold-pilot-036"
+          },
+          {
+            "case_id": "qa:vcsum:110:overall_summary_qa",
+            "quality": 1.0,
+            "ranked_ids": [
+              "110:0014",
+              "110:0000",
+              "110:0020",
+              "110:0004",
+              "110:0012"
+            ],
+            "source_run_id": "gold-pilot-037"
+          },
+          {
+            "case_id": "qa:vcsum:120:120_0",
+            "quality": 0.6548086577531307,
+            "ranked_ids": [
+              "120:0000",
+              "120:0008",
+              "120:0002",
+              "120:0006",
+              "120:0009"
+            ],
+            "source_run_id": "gold-pilot-038"
+          },
+          {
+            "case_id": "qa:vcsum:120:overall_summary_qa",
+            "quality": 1.0,
+            "ranked_ids": [
+              "120:0006",
+              "120:0018",
+              "120:0001",
+              "120:0010",
+              "120:0014"
+            ],
+            "source_run_id": "gold-pilot-040"
+          },
+          {
+            "case_id": "qa:vcsum:146:146_0",
+            "quality": 1.0,
+            "ranked_ids": [
+              "146:0013",
+              "146:0002",
+              "146:0005",
+              "146:0003",
+              "146:0000"
+            ],
+            "source_run_id": "gold-pilot-044"
+          },
+          {
+            "case_id": "qa:vcsum:110:110_0",
+            "quality": 0.6131471927654584,
+            "ranked_ids": [
+              "110:0000",
+              "110:0006",
+              "110:0010",
+              "110:0011",
+              "110:0009"
+            ],
+            "source_run_id": "gold-pilot-035"
+          },
+          {
+            "case_id": "qa:vcsum:120:120_1",
+            "quality": 0.8529278650606567,
+            "ranked_ids": [
+              "120:0006",
+              "120:0002",
+              "120:0003",
+              "120:0007",
+              "120:0008"
+            ],
+            "source_run_id": "gold-pilot-039"
+          },
+          {
+            "case_id": "qa:vcsum:146:146_1",
+            "quality": 0.3903800499921017,
+            "ranked_ids": [
+              "146:0013",
+              "146:0005",
+              "146:0031",
+              "146:0003",
+              "146:0021"
+            ],
+            "source_run_id": "gold-pilot-045"
+          },
+          {
+            "case_id": "qa:vcsum:150:150_3",
+            "quality": 0.46927872602275644,
+            "ranked_ids": [
+              "150:0017",
+              "150:0010",
+              "150:0003",
+              "150:0007",
+              "150:0000"
+            ],
+            "source_run_id": "gold-pilot-048"
+          },
+          {
+            "case_id": "qa:vcsum:172:172_6",
+            "quality": 0.3156484524795145,
+            "ranked_ids": [
+              "172:0003",
+              "172:0004",
+              "172:0072",
+              "172:0075",
+              "172:0019"
+            ],
+            "source_run_id": "gold-pilot-053"
+          },
+          {
+            "case_id": "qa:vcsum:176:176_0",
+            "quality": 0.2960819109658652,
+            "ranked_ids": [
+              "176:0004",
+              "176:0000",
+              "176:0001",
+              "176:0009",
+              "176:0022"
+            ],
+            "source_run_id": "gold-pilot-057"
+          },
+          {
+            "case_id": "qa:vcsum:221:221_2",
+            "quality": 0.44149241373678083,
+            "ranked_ids": [
+              "221:0020",
+              "221:0022",
+              "221:0021",
+              "221:0023",
+              "221:0014"
+            ],
+            "source_run_id": "gold-pilot-067"
+          }
+        ]
+      }
+    }
+  ],
+  "validation": {
+    "mean_quality": 0.5874999407245213,
+    "cases": [
+      {
+        "case_id": "qa:vcsum:185:overall_summary_qa",
+        "quality": 0.830419897363192,
+        "ranked_ids": [
+          "185:0021",
+          "185:0044",
+          "185:0006",
+          "185:0020",
+          "185:0045"
+        ],
+        "source_run_id": "gold-pilot-059"
+      },
+      {
+        "case_id": "qa:vcsum:191:overall_summary_qa",
+        "quality": 0.8687949224876582,
+        "ranked_ids": [
+          "191:0010",
+          "191:0021",
+          "191:0015",
+          "191:0009",
+          "191:0017"
+        ],
+        "source_run_id": "gold-pilot-061"
+      },
+      {
+        "case_id": "qa:vcsum:201:overall_summary_qa",
+        "quality": 0.4912596920895758,
+        "ranked_ids": [
+          "201:0019",
+          "201:0016",
+          "201:0017",
+          "201:0020",
+          "201:0055"
+        ],
+        "source_run_id": "gold-pilot-064"
+      },
+      {
+        "case_id": "qa:vcsum:23:overall_summary_qa",
+        "quality": 0.4468535299918563,
+        "ranked_ids": [
+          "23:0014",
+          "23:0015",
+          "23:0013",
+          "23:0004",
+          "23:0011"
+        ],
+        "source_run_id": "gold-pilot-070"
+      },
+      {
+        "case_id": "qa:vcsum:108:108_0",
+        "quality": 0.6548086577531307,
+        "ranked_ids": [
+          "108:0003",
+          "108:0087",
+          "108:0004",
+          "108:0000",
+          "108:0045"
+        ],
+        "source_run_id": "gold-pilot-033"
+      },
+      {
+        "case_id": "qa:vcsum:108:overall_summary_qa",
+        "quality": 0.7860137352654724,
+        "ranked_ids": [
+          "108:0087",
+          "108:0109",
+          "108:0045",
+          "108:0120",
+          "108:0108"
+        ],
+        "source_run_id": "gold-pilot-034"
+      },
+      {
+        "case_id": "qa:vcsum:125:125_0",
+        "quality": 0.8687949224876582,
+        "ranked_ids": [
+          "125:0004",
+          "125:0002",
+          "125:0005",
+          "125:0003",
+          "125:0007"
+        ],
+        "source_run_id": "gold-pilot-041"
+      },
+      {
+        "case_id": "qa:vcsum:125:overall_summary_qa",
+        "quality": 0.639945385422766,
+        "ranked_ids": [
+          "125:0027",
+          "125:0038",
+          "125:0007",
+          "125:0037",
+          "125:0030"
+        ],
+        "source_run_id": "gold-pilot-043"
+      },
+      {
+        "case_id": "qa:vcsum:125:125_3",
+        "quality": 0.14606834984270645,
+        "ranked_ids": [
+          "125:0025",
+          "125:0007",
+          "125:0009",
+          "125:0020",
+          "125:0006"
+        ],
+        "source_run_id": "gold-pilot-042"
+      },
+      {
+        "case_id": "qa:vcsum:191:191_0",
+        "quality": 0.3391602052736161,
+        "ranked_ids": [
+          "191:0001",
+          "191:0010",
+          "191:0005",
+          "191:0007",
+          "191:0019"
+        ],
+        "source_run_id": "gold-pilot-060"
+      },
+      {
+        "case_id": "qa:vcsum:201:201_0",
+        "quality": 0.3903800499921017,
+        "ranked_ids": [
+          "201:0004",
+          "201:0033",
+          "201:0074",
+          "201:0056",
+          "201:0024"
+        ],
+        "source_run_id": "gold-pilot-063"
+      }
+    ]
+  },
+  "gate": {
+    "passed": false,
+    "gain": -0.1329203137562026,
+    "development_gain": 0.03166164816717354,
+    "min_gain": 0.01,
+    "regressions": [
+      "qa:vcsum:191:overall_summary_qa",
+      "qa:vcsum:201:overall_summary_qa",
+      "qa:vcsum:23:overall_summary_qa",
+      "qa:vcsum:108:overall_summary_qa",
+      "qa:vcsum:125:overall_summary_qa",
+      "qa:vcsum:125:125_3",
+      "qa:vcsum:191:191_0"
+    ]
+  },
+  "k": 5,
+  "status": "rejected",
+  "scope": "cached candidate ranking only; no generation, reranker, or production quality claim",
+  "experiment_hash": "ecd1008850a7bbe113fc1c19a006f18fe94ee9e4d39e5917da45c08f18fdbb25"
+}

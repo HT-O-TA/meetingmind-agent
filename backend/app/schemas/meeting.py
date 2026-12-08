@@ -1,6 +1,9 @@
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from typing import Any, Optional, List
 from datetime import datetime
+from uuid import UUID
+
+from app.schemas.structured_output import ControversyOutput, EvidenceFields, MinutesOutput, TodoOutput
 
 
 class MeetingCreate(BaseModel):
@@ -19,6 +22,9 @@ class MeetingCreate(BaseModel):
 class MeetingUpdate(BaseModel):
     title: Optional[str] = None
     description: Optional[str] = None
+    organizer_name: Optional[str] = Field(default=None, max_length=64)
+    department: Optional[str] = Field(default=None, max_length=64)
+    meeting_type: Optional[str] = Field(default=None, max_length=32)
     status: Optional[str] = None
     start_time: Optional[datetime] = None
     end_time: Optional[datetime] = None
@@ -55,10 +61,48 @@ class MeetingOut(BaseModel):
     keywords: Optional[str]
     created_at: datetime
     updated_at: datetime
+    can_edit: bool = False
+
+
+class MeetingConstraintOutput(EvidenceFields):
+    content: str = Field(min_length=1, max_length=2000)
+
+
+class MeetingDraftOutput(BaseModel):
+    minutes: MinutesOutput
+    todos: list[TodoOutput] = Field(max_length=50)
+    constraints: list[MeetingConstraintOutput] = Field(max_length=50)
+    controversies: list[ControversyOutput] = Field(max_length=50)
+
+
+class MeetingDraftSave(MeetingDraftOutput):
+    draft_id: UUID
+    evidence_version: str = Field(pattern=r"^[a-f0-9]{64}$")
+    evidence_limited: bool = False
+
+
+class SavedConstraintEdit(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+    content: str = Field(min_length=1, max_length=2000)
+
+
+class SavedControversyEdit(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+    topic: str = Field(min_length=1, max_length=2000)
+    description: str = Field(default="", max_length=4000)
+    resolved: bool = False
+
+
+class MeetingResultEdit(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+    expected_updated_at: datetime
+    minutes: str = Field(min_length=1, max_length=20000)
+    constraints: list[SavedConstraintEdit] = Field(max_length=50)
+    controversies: list[SavedControversyEdit] = Field(max_length=50)
 
 class SpeechRecordCreate(BaseModel):
-    speaker_name: str
-    content: str
+    speaker_name: str = Field(min_length=1, max_length=64)
+    content: str = Field(min_length=1)
     start_time_offset: Optional[float] = None
     end_time_offset: Optional[float] = None
     sequence: Optional[int] = None

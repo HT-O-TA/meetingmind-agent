@@ -1,0 +1,15 @@
+﻿[
+  {"id":"gold-pilot-058","all_claims_supported":false,"rationale":"seg:0:utt:2将错配说法归于一位投资人，seg:1:utt:3仅述教育视角关注技术属性；不足以支持会议共识及‘更应’的规范性结论。"},
+  {"id":"gold-pilot-059","all_claims_supported":false,"rationale":"seg:3:utt:0仅出现‘民办教育出进跑／储进法’等转写，片段无正确法名佐证，答案静默改为‘民办教育促进法’。其余背景和困境有seg:2、4支持。"},
+  {"id":"gold-pilot-060","all_claims_supported":true,"rationale":"utt:1直接讨论信奉平等却接受权力收入不平等；utt:2—3说明观念落差、意识形态及认识自己的哲学实践，答案忠实概括。"},
+  {"id":"gold-pilot-061","all_claims_supported":true,"rationale":"seg:0:utt:0—4支持以平等主义及性别研究介绍西方哲学及政治正确定位；seg:1:utt:0、2支持质疑与接受不平等的概括。"},
+  {"id":"gold-pilot-062","all_claims_supported":false,"rationale":"seg:2:utt:0明确为发言者‘我认为’辩证思维最核心，答案将其提升为会议结论，片段无其他人的认同佐证。"},
+  {"id":"gold-pilot-063","all_claims_supported":false,"rationale":"utt:4仅写开源‘lite GBM’，无其他片段佐证LightGBM的规范名称；答案作了未经佐证的静默纠正。utt:5的委员会名称也有转写噪声。"},
+  {"id":"gold-pilot-064","all_claims_supported":true,"rationale":"所示片段均为嘉宾简介，未见整体结论；seg:2—3支持嘉宾身份，seg:4:utt:6直接支持麻将AI段位超过顶级人类选手。"},
+  {"id":"gold-pilot-065","all_claims_supported":true,"rationale":"seg:8:utt:3列出三项议题；seg:14:utt:1—2支持便利、突破教室及创新；seg:15:utt:0支持终端和网络配套不足。"},
+  {"id":"gold-pilot-066","all_claims_supported":true,"rationale":"片段未呈现明确整体结论；seg:132—133支持信息不对称与QQ群资源联合，seg:136:utt:3—4支持玉树地震组建卓明志愿团队及专业化。"},
+  {"id":"gold-pilot-067","all_claims_supported":true,"rationale":"utt:1—4说明人品、创新思考、互动传播三标准；utt:5明确认同并提出问题意识、实验探索、思辨及项目到社区的长效合作。"},
+  {"id":"gold-pilot-068","all_claims_supported":false,"rationale":"seg:5:utt:5仅询问是否存在范式改变，未给肯定答案；seg:11:utt:0为创作者个人启发，不能据此确认会议认定‘呈现范式性的改变’。"},
+  {"id":"gold-pilot-069","all_claims_supported":true,"rationale":"seg:0:utt:1—2支持妇女培训需求；seg:2:utt:0、2、4支持村中参与积极、培训和家长学校作用大。"},
+  {"id":"gold-pilot-070","all_claims_supported":false,"rationale":"seg:7:utt:1将行业高速发展明确表述为‘我感觉’，答案改成会议整体判断，未见共识佐证；技术指标部分有seg:9:utt:6—7支持。"}
+]

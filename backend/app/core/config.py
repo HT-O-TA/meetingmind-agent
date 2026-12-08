@@ -72,6 +72,9 @@ class Settings(BaseSettings):
     RATE_LIMIT_REGISTER_WINDOW_SECONDS: int = 3600
     RATE_LIMIT_RAG_COUNT: int = 20
     RATE_LIMIT_RAG_WINDOW_SECONDS: int = 60
+    RAG_FALLBACK_MODEL: str = ""
+    RAG_PRIMARY_TIMEOUT_SECONDS: float = Field(default=12, gt=0)
+    RAG_GENERATION_TIMEOUT_SECONDS: float = Field(default=20, gt=0)
     RATE_LIMIT_AGENT_COUNT: int = 10
     RATE_LIMIT_AGENT_WINDOW_SECONDS: int = 60
     RATE_LIMIT_AGENT_STREAM_COUNT: int = 5
@@ -211,6 +214,7 @@ class Settings(BaseSettings):
     ROUTE_TASK_CONFIDENCE_THRESHOLD: float = 0.65
     ROUTE_COMPLEXITY_CONFIDENCE_THRESHOLD: float = 0.65
     ROUTE_SEMANTIC_TASK_ENABLED: bool = True  # 本地 bge-m3 语义任务识别；模型缺失时自动回退关键词
+    ROUTE_LAYERED_ENABLED: bool = False
     # 本地 Qwen3-1.7B 复杂度分类器。route_eval_test_v2 上开启后准确率 0.825→0.800、
     # 路由 p95 22ms→1351ms，默认关闭，复杂度走规则兜底（只影响模型档位）。
     ROUTE_LOCAL_COMPLEXITY_ENABLED: bool = False
