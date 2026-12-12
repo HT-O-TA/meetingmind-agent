@@ -39,7 +39,7 @@ async def test_vector_worker_embedding_entrypoint_persists_chunk(monkeypatch):
     monkeypatch.setattr(database, "AsyncSessionLocal", lambda: session)
     service = EmbeddingService.__new__(EmbeddingService)
     service.use_fallback = True
-    service.encode_text = lambda text: [0.25, 0.75]
+    service.encode_batch_with_model = lambda texts: ([[0.25, 0.75]], "fallback-word-frequency-v1")
 
     await service.embed_chunk(7)
 
@@ -57,7 +57,7 @@ async def test_vector_worker_embedding_fails_for_missing_chunk(monkeypatch):
     monkeypatch.setattr(database, "AsyncSessionLocal", lambda: session)
     service = EmbeddingService.__new__(EmbeddingService)
     service.use_fallback = True
-    service.encode_text = lambda text: [1.0]
+    service.encode_batch_with_model = lambda texts: ([[1.0]], "fallback-word-frequency-v1")
 
     with pytest.raises(LookupError, match="not found"):
         await service.embed_chunk(7)

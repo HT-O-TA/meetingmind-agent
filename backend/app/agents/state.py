@@ -230,6 +230,7 @@ class AgentState(TypedDict):
     profile_meeting_ids: List[int]
     project_profile: List[Dict[str, Any]]
     context: List[ChunkMetadata]
+    history_evidence: Dict[str, str]
     raw_context: List[str]
     context_manifest: Optional[Dict[str, Any]]
     current_phase: str
@@ -306,6 +307,7 @@ class AgentResult:
     todos: Optional[List[Dict[str, Any]]] = None
     controversies: Optional[List[Dict[str, Any]]] = None
     error: Optional[str] = None
+    failure: Optional[Dict[str, Any]] = None
     thoughts: Optional[List[CoTThought]] = None
     reflection: Optional[ReflectionResult] = None
     plan: Optional[Dict[str, Any]] = None

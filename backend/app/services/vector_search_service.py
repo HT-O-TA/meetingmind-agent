@@ -5,6 +5,7 @@
 - 再用这些 ID 去 PostgreSQL 做精确的权限过滤和完整内容读取
 - 避免跨库关联查询，保持数据一致性
 """
+import asyncio
 import json
 import time
 import numpy as np
@@ -166,7 +167,7 @@ class VectorSearchService:
         cache_scope = dict(
             top_k=top_k, meeting_id=meeting_id, document_ids=document_ids,
             department=department, access_context=access_context,
-            retrieval_mode=("milvus" if self.use_milvus else "pgvector" if self.use_pgvector else "lightweight"),
+            retrieval_mode=("milvus" if self.use_milvus else "pgvector" if self.use_pgvector else "lightweight") + ":encoder-v2",
             similarity_threshold=similarity_threshold,
         )
         cached_result = await VectorCacheManager.get_cached_result(query_text, **cache_scope)
@@ -479,7 +480,8 @@ class VectorSearchService:
         try:
             from app.services.embedding_service import EmbeddingService
             embedding_service = EmbeddingService()
-            query_vector = embedding_service.encode_text(query_text)
+            vectors, encoder = await asyncio.to_thread(embedding_service.encode_batch_with_model, [query_text])
+            query_vector = vectors[0] if vectors else []
             
             if not query_vector:
                 app_logger.warning("[VectorSearch] 查询向量编码失败")
@@ -489,12 +491,12 @@ class VectorSearchService:
             if self.use_pgvector:
                 return await self._search_pgvector(
                     query_vector, top_k, document_ids, meeting_id,
-                    department, similarity_threshold, access_context
+                    department, similarity_threshold, access_context, encoder=encoder
                 )
             else:
                 return await self._search_lightweight(
                     query_vector, top_k, document_ids, meeting_id,
-                    department, similarity_threshold, access_context
+                    department, similarity_threshold, access_context, encoder=encoder
                 )
                 
         except Exception as e:
@@ -557,6 +559,7 @@ class VectorSearchService:
         department: Optional[str] = None,
         similarity_threshold: float = 0.0,
         access_context: Optional["AccessContext"] = None,
+        *, encoder: Optional[str] = None,
     ) -> List[dict]:
         """轻量模式：在Python中计算余弦相似度"""
         # 只选择需要的字段，避免选择 embedding_array（可能是pgvector类型导致解析错误）
@@ -581,6 +584,8 @@ class VectorSearchService:
         if department:
             query = query.where(VectorChunk.department == department)
         
+        if encoder:
+            query = query.where(VectorChunk.embedding_model == encoder)
         result = await self.db.execute(query)
         rows = result.fetchall()
         
@@ -594,7 +599,7 @@ class VectorSearchService:
             
             try:
                 embedding = json.loads(embedding_json)
-                if not embedding:
+                if not embedding or len(embedding) != len(query_vector):
                     continue
                 
                 similarity = self._cosine_similarity(query_vector, embedding)
@@ -629,6 +634,7 @@ class VectorSearchService:
         department: Optional[str] = None,
         similarity_threshold: float = 0.0,
         access_context: Optional["AccessContext"] = None,
+        *, encoder: Optional[str] = None,
     ) -> List[dict]:
         """pgvector模式：使用数据库内置向量运算"""
         try:
@@ -653,7 +659,19 @@ class VectorSearchService:
                   AND d.deleted_at IS NULL
             """
 
-            params = {"query_vector": query_vector_text}
+            params = {"query_vector": query_vector_text, "dimension": len(query_vector)}
+            # PostgreSQL may reorder WHERE predicates. Guard the distance
+            # expression itself so incompatible rows cannot abort the query.
+            distance = (
+                "CASE WHEN vector_dims(vc.embedding_array::vector) = :dimension "
+                "THEN vc.embedding_array::vector <=> CAST(:query_vector AS vector) END"
+            )
+            base_query = base_query.replace(
+                "vc.embedding_array::vector <=> CAST(:query_vector AS vector)", distance,
+            )
+            if encoder:
+                base_query += " AND vc.embedding_model = :encoder"
+                params["encoder"] = encoder
             expand_document_ids = False
 
             if document_ids:
@@ -673,9 +691,9 @@ class VectorSearchService:
             base_query += acl_sql
             params.update(acl_params)
 
-            base_query += """
-                AND 1 - (vc.embedding_array::vector <=> CAST(:query_vector AS vector)) >= :similarity_threshold
-                ORDER BY vc.embedding_array::vector <=> CAST(:query_vector AS vector)
+            base_query += f"""
+                AND 1 - ({distance}) >= :similarity_threshold
+                ORDER BY ({distance})
                 LIMIT :top_k
             """
             params["similarity_threshold"] = similarity_threshold
@@ -807,6 +825,7 @@ class VectorSearchService:
         current_strategy = "A"
         retrieval_started_at = time.perf_counter()
         degradation_reasons = []
+        candidate_limit = max(top_k, min(64, top_k * 4))
         app_logger.debug(f"[MultiRetrieval] 使用策略: {current_strategy}")
         
         fusion = get_enhanced_retrieval_fusion(strategy=current_strategy)
@@ -816,7 +835,7 @@ class VectorSearchService:
         dense_started_at = time.perf_counter()
         dense_results = await self.search_by_text(
             query_text=query_text,
-            top_k=top_k * 2,  # 多取一些用于重排序
+            top_k=candidate_limit,  # 多取一些用于重排序
             document_ids=document_ids,
             meeting_id=meeting_id,
             department=department,
@@ -827,6 +846,8 @@ class VectorSearchService:
             r['score'] = r.get('score', r.get('similarity', 0))
             r['doc_id'] = r.get('chunk_id', r.get('document_id', 0))
         dense_latency_ms = (time.perf_counter() - dense_started_at) * 1000
+        if not dense_results:
+            degradation_reasons.append("dense_no_compatible_results")
         
         # 关键词召回失败时保留 Dense 降级结果。
         bm25_results = []
@@ -837,7 +858,7 @@ class VectorSearchService:
             bm25_retriever = get_bm25_retriever()
             bm25_results = await bm25_retriever.search(
                 query=query_text,
-                top_k=top_k * 2,
+                top_k=candidate_limit,
                 meeting_id=meeting_id,
                 document_ids=document_ids,
                 department=department,
@@ -848,15 +869,17 @@ class VectorSearchService:
             degradation_reasons.append("bm25_failed")
         bm25_latency_ms = (time.perf_counter() - bm25_started_at) * 1000
         # 如果不启用重排序，直接融合返回
+        fusion_started_at = time.perf_counter()
+        fused_results = fusion._weighted_fusion(bm25_results, dense_results)
         if not enable_rerank:
-            fusion_started_at = time.perf_counter()
-            fused_results = fusion._weighted_fusion(bm25_results, dense_results)
             final_results = fused_results[:top_k]
             self.last_retrieval_trace = {
                 "schema_version": "retrieval_trace.v1",
                 "strategy": current_strategy,
                 "dense_count": len(dense_results),
                 "bm25_count": len(bm25_results),
+                "candidate_limit_per_path": candidate_limit,
+                "fused_count": len(fused_results),
                 "final_count": len(final_results),
                 "dense_latency_ms": dense_latency_ms,
                 "bm25_latency_ms": bm25_latency_ms,
@@ -867,19 +890,15 @@ class VectorSearchService:
             return final_results
         
         # 使用增强版多路召回融合器进行融合和重排序
-        fusion_started_at = time.perf_counter()
-        results = await fusion.retrieve(
-            query=query_text,
-            bm25_results=bm25_results,
-            dense_results=dense_results,
-            top_k=top_k
-        )
+        results = await fusion.rerank_candidates(query_text, fused_results, top_k)
         
         self.last_retrieval_trace = {
             "schema_version": "retrieval_trace.v1",
             "strategy": current_strategy,
             "dense_count": len(dense_results),
             "bm25_count": len(bm25_results),
+            "candidate_limit_per_path": candidate_limit,
+            "fused_count": len(fused_results),
             "final_count": len(results),
             "dense_latency_ms": dense_latency_ms,
             "bm25_latency_ms": bm25_latency_ms,

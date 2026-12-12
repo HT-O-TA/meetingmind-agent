@@ -75,10 +75,18 @@ class SharedConversationHistory:
         if prepared is None:
             return
         proof = dict(inherited_evidence)
+        if state.get("workflow_type") == "simple_qa":
+            used_ids = {citation.get("chunk_id") for citation in state.get("citations") or []}
+            if not used_ids:
+                return
+        else:
+            used_ids = None
         for chunk in state.get("context") or []:
             if not isinstance(chunk, dict):
                 return
             chunk_id = chunk.get("chunk_id")
+            if used_ids is not None and chunk_id not in used_ids:
+                continue
             content = chunk.get("content") or chunk.get("chunk_text")
             if not isinstance(chunk_id, int) or not isinstance(content, str):
                 return

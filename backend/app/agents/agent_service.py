@@ -1,6 +1,7 @@
 """Agent 服务封装 - 支持 Tool Calling
 """
 from typing import Optional, List, Dict, Any
+import re
 import uuid
 from app.agents.state import AgentState, AgentResult, ChunkMetadata, TaskType, RiskLevel, Plan, ReflectionResult
 from app.agents.graph import create_agent_graph
@@ -23,6 +24,7 @@ from app.services.input_preprocessor import InputContractError, InputPreprocesso
 from app.services.memory_repository import MemoryRepository
 from app.core.logger import app_logger
 from app.core import tracing
+from app.core.middleware import current_request_id
 
 
 class AgentService:
@@ -270,6 +272,7 @@ class AgentService:
                 "document_ids": document_ids,
                 "explicit_write_authorization": explicit_write_authorization is True,
                 "context": [],
+                "history_evidence": history_evidence,
                 "raw_context": raw_context,
                 "context_manifest": None,
                 "current_phase": "plan",
@@ -338,6 +341,14 @@ class AgentService:
                 else:
                     safe_final_state[key] = value
             final_state = safe_final_state
+            if "retrieval_failed" in (final_state.get("validation_errors") or []):
+                failure = {
+                    "code": "retrieval_failed", "stage": "retrieval", "message": "检索失败，请稍后重试。",
+                    "request_id": current_request_id(), "trace_id": tracing.current_trace_id(),
+                }
+                final_state["error"] = failure["message"]
+            else:
+                failure = None
             budget_snapshot = budget_ledger.snapshot()
             envelope = final_state.get("input_envelope")
             if isinstance(envelope, dict):
@@ -381,7 +392,9 @@ class AgentService:
                 }
 
             return AgentResult(
-                success=not bool(final_state.get("planning_blocked")),
+                success=not bool(final_state.get("planning_blocked") or failure),
+                failure=failure,
+                error=final_state.get("error"),
                 task_type=task_type,
                 answer=final_state.get("answer"),
                 minutes=final_state.get("minutes"),
@@ -422,10 +435,23 @@ class AgentService:
             tracing.trace.get_current_span().set_status(tracing.trace.StatusCode.ERROR)
             app_logger.error(f"Agent 执行失败: {e}")
             trace_store.finish(span_id, str(e))
+            size = re.search(r"AGENT_CHECKPOINT_MAX_BYTES \((\d+) > (\d+)\)", str(e))
+            if size:
+                failure = {"code": "checkpoint_capacity", "stage": "checkpoint",
+                           "actual_bytes": int(size[1]), "max_bytes": int(size[2]),
+                           "message": "保存恢复快照失败，检查点超过大小上限。"}
+            elif isinstance(e, TimeoutError) or type(e).__name__ == "APITimeoutError":
+                failure = {"code": "model_timeout", "stage": "model", "message": "模型调用超时。"}
+            elif type(e).__name__ in {"RateLimitError", "APIConnectionError", "InternalServerError", "AuthenticationError"}:
+                failure = {"code": "model_unavailable", "stage": "model", "message": "模型服务暂时不可用。"}
+            else:
+                failure = {"code": "agent_failed", "stage": "execution", "message": "Agent 执行失败。"}
+            failure.update(request_id=current_request_id(), trace_id=tracing.current_trace_id())
             return AgentResult(
                 success=False,
                 task_type=TaskType.QA,
-                error="Agent execution failed",
+                failure=failure,
+                error=failure["message"],
                 budget_ledger=budget_ledger.snapshot(),
             )
 

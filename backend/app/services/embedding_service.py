@@ -181,56 +181,30 @@ class EmbeddingService:
         return None
 
     def encode_text(self, text: str) -> List[float]:
-        """
-        单文本向量化
-        
-        Args:
-            text: 输入文本
-            
-        Returns:
-            向量表示（浮点数列表）
-        """
-        if not text or not isinstance(text, str):
+        if not isinstance(text, str) or not text:
             return []
-        
-        if self.use_fallback:
-            remote = self._remote_encode([text])
-            if remote:
-                return remote[0]
-            return self._fallback_encode(text)
-        
-        try:
-            embedding = self.model.encode(text)
-            return embedding.tolist()
-        except Exception as e:
-            app_logger.error(f"Failed to encode text: {e}")
-            return self._fallback_encode(text)
-    
+        vectors, _ = self.encode_batch_with_model([text])
+        return vectors[0] if vectors else []
+
     def encode_batch(self, texts: List[str]) -> List[List[float]]:
-        """
-        批量文本向量化
-        
-        Args:
-            texts: 文本列表
-            
-        Returns:
-            向量列表
-        """
-        if not texts or not isinstance(texts, list):
-            return []
-        
+        vectors, _ = self.encode_batch_with_model(texts)
+        return vectors
+
+    def encode_batch_with_model(self, texts: List[str]) -> tuple[List[List[float]], str]:
+        fallback = "fallback-word-frequency-v1"
+        if not texts:
+            return [], fallback
         if self.use_fallback:
             remote = self._remote_encode(texts)
             if remote:
-                return remote
-            return [self._fallback_encode(text) for text in texts]
-
-        try:
-            embeddings = self.model.encode(texts, batch_size=32, show_progress_bar=False)
-            return embeddings.tolist()
-        except Exception as e:
-            app_logger.error(f"Failed to encode batch texts: {e}")
-            return [self._fallback_encode(text) for text in texts]
+                return remote, os.environ.get("EMBEDDING_API_MODEL", "text-embedding-v3")
+        else:
+            try:
+                model = self.model.encode(texts, batch_size=32, show_progress_bar=False)
+                return model.tolist(), settings.EMBEDDING_MODEL_NAME
+            except Exception as error:
+                app_logger.warning("Local embedding failed: {}", type(error).__name__)
+        return [self._fallback_encode(text) for text in texts], fallback
 
     @tracing.traced("embedding.index")
     async def embed_chunk(self, chunk_id: int) -> None:
@@ -268,14 +242,10 @@ class EmbeddingService:
                 )
             if row is None or row.deleted_at is not None:
                 raise LookupError(f"Vector chunk not found: {chunk_id}")
-            embedding = self.encode_text(row.chunk_text)
+            vectors, embedding_model = self.encode_batch_with_model([row.chunk_text])
+            embedding = vectors[0] if vectors else []
             if not embedding:
                 raise ValueError(f"Vector chunk is empty: {chunk_id}")
-            embedding_model = (
-                "fallback-word-frequency-v1"
-                if self.use_fallback
-                else settings.EMBEDDING_MODEL_NAME
-            )
             if hasattr(db, "execute"):
                 from app.models.vector import embedding_column_type, embedding_column_value
                 column_type = await embedding_column_type(db)

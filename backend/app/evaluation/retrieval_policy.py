@@ -69,6 +69,9 @@ def weighted_fusion(bm25_results, dense_results, policy: RetrievalPolicy):
             item = fused[key]
             item["score"] += contribution
             item["sources"].append(source)
+            for field in ("meeting_id", "chunk_index", "speaker_name", "time_offset", "metadata_json"):
+                if item.get(field) is None and row.get(field) is not None:
+                    item[field] = row[field]
             if text:
                 item["content"] = item["chunk_text"] = text
     return sorted(fused.values(), key=lambda item: (-item["score"], str(item["chunk_id"])))

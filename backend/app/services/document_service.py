@@ -258,7 +258,7 @@ class DocumentService:
                 return False
 
             # 向量化
-            embeddings = self.embedding_service.encode_batch(chunks)
+            embeddings, embedding_model = self.embedding_service.encode_batch_with_model(chunks)
             if len(embeddings) != len(chunks) or any(not embedding for embedding in embeddings):
                 raise ValueError("Incomplete document embeddings")
             from app.models.vector import embedding_column_type, embedding_column_value
@@ -283,11 +283,7 @@ class DocumentService:
                     time_offset=time_offset,
                     embedding=json.dumps(embedding),
                     embedding_array=embedding_column_value(embedding, column_type),
-                    embedding_model=(
-                        "fallback-word-frequency-v1"
-                        if self.embedding_service.use_fallback
-                        else settings.EMBEDDING_MODEL_NAME
-                    ),
+                    embedding_model=embedding_model,
                     department=department,
                     metadata_json=json.dumps(metadata, ensure_ascii=False) if metadata else None,
                 )

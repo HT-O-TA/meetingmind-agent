@@ -16,7 +16,7 @@
           <el-button v-if="citation.document_id || citation.meeting_id" link type="primary"
             @click="sourceDrawer?.open(citation)">查看原文 {{ citation.citation_id || `[${index + 1}]` }}</el-button>
         </template>
-        <router-link v-if="message.runId" :to="{ path: '/tool-audits', query: { run: message.runId } }">工具审计</router-link>
+        <router-link v-if="message.runId" target="_blank" rel="noopener noreferrer" :to="{ path: '/tool-audits', query: { run: message.runId } }">工具审计</router-link>
         <el-button v-if="message.canGiveFeedback && message.question" link
           :loading="sendingFeedback === message.runId" :disabled="Boolean(sendingFeedback) || feedbackSentFor.has(message.runId)"
           @click="sendHistoryFeedback(message)">{{ feedbackSentFor.has(message.runId) ? '已提交反馈' : '反馈此回答' }}</el-button>
@@ -139,7 +139,7 @@
 
     <el-dialog v-model="historyAuditOpen" title="确认执行审计" width="min(640px, 90vw)">
       <p>确认编号 {{ historyAuditSelection?.request_id }}</p>
-      <router-link v-if="historyAuditSelection?.details?.agent_run_id" :to="{ path: '/tool-audits', query: { run: historyAuditSelection.details.agent_run_id } }">
+      <router-link v-if="historyAuditSelection?.details?.agent_run_id" target="_blank" rel="noopener noreferrer" :to="{ path: '/tool-audits', query: { run: historyAuditSelection.details.agent_run_id } }">
         查询整次运行的审计
       </router-link>
       <p v-if="historyAuditLoading" role="status">正在加载审计</p>
@@ -214,7 +214,9 @@
               <el-table-column prop="document_id" label="文档" width="90" />
               <el-table-column prop="speaker_name" label="说话人" width="110" />
               <el-table-column prop="text_excerpt" label="证据片段" min-width="320" />
-              <el-table-column prop="similarity" label="分数" width="90" />
+              <el-table-column label="排序分" width="105">
+                <template #default="{ row }">{{ formatScore(row.similarity) }}</template>
+              </el-table-column>
               <el-table-column label="来源" width="100">
                 <template #default="{ row }">
                   <el-button v-if="row.document_id || row.meeting_id" link type="primary" @click="sourceDrawer?.open(row)">查看原文</el-button>
@@ -229,7 +231,7 @@
         <el-tab-pane label="策略与校验" name="policy">
           <el-descriptions :column="1" border>
             <el-descriptions-item label="路由原因">{{ result.route_reason || '-' }}</el-descriptions-item>
-            <el-descriptions-item label="检索置信度">{{ formatScore(result.retrieval_confidence) }}</el-descriptions-item>
+            <el-descriptions-item label="检索候选平均分">{{ formatScore(result.retrieval_confidence) }}</el-descriptions-item>
             <el-descriptions-item label="风险等级">{{ result.risk_level || '-' }}</el-descriptions-item>
             <el-descriptions-item label="需要确认">{{ result.requires_confirmation ? '是' : '否' }}</el-descriptions-item>
             <el-descriptions-item label="执行耗时">{{ formatLatency(result.latency_ms) }}</el-descriptions-item>
@@ -267,9 +269,9 @@
 
         <el-tab-pane label="工具审计" name="audits">
           <el-button v-if="auditRunId" :loading="auditsLoading" @click="loadAudits">刷新审计</el-button>
-          <router-link v-if="auditRunId" :to="{ path: '/tool-audits', query: { run: auditRunId } }">打开审计记录</router-link>
+          <router-link v-if="auditRunId" target="_blank" rel="noopener noreferrer" :to="{ path: '/tool-audits', query: { run: auditRunId } }">打开审计记录</router-link>
           <p v-if="auditError" role="alert">{{ auditError }}</p>
-          <el-table :data="audits" empty-text="暂无工具审计记录" size="small">
+          <el-table :data="audits" :empty-text="result?.workflow_type === 'simple_qa' ? '本轮使用检索和模型问答，暂无工具审计记录' : '暂无工具审计记录'" size="small">
             <el-table-column prop="tool_name" label="工具" min-width="130" />
             <el-table-column prop="operation_type" label="操作类型" min-width="105" />
             <el-table-column prop="status" label="执行状态" min-width="100" />
@@ -415,6 +417,15 @@ function formatLatency(value) {
 }
 
 function summarizeEvent(type, data) {
+  if (type === 'error' && data?.stage) {
+    const stages = { checkpoint: '保存恢复快照', model: '模型调用', retrieval: '检索', execution: '执行' }
+    const details = [
+      data.actual_bytes && data.max_bytes ? `${data.actual_bytes} / ${data.max_bytes} 字节` : '',
+      data.request_id ? `请求 ID ${data.request_id}` : '',
+      data.trace_id ? `Trace ID ${data.trace_id}` : '',
+    ].filter(Boolean)
+    return { title: stages[data.stage] || '执行失败', message: data.message, subtext: details.join(' · ') }
+  }
   if (typeof data === 'string') return { title: type, message: data, subtext: '' }
   if (type === 'progress' && data) {
     const stepPrefix = data.step ? `Step ${data.step}` : 'progress'

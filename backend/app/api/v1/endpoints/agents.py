@@ -156,6 +156,7 @@ async def agent_query(
         "todos": result.todos,
         "controversies": result.controversies,
         "error": result.error,
+        "failure": result.failure,
         "plan": result.plan,
         "latency_ms": round(latency_ms, 2),
         # 返回会话上下文信息，供前端保存
@@ -250,6 +251,9 @@ async def agent_query_stream(
                 yield f"data: {message}\n\n"
 
             result = await task
+            if result.failure:
+                payload = json.dumps({"type": "error", "data": result.failure}, ensure_ascii=False)
+                yield f"data: {payload}\n\n"
 
             # 返回最终结果
             final_result = {
@@ -272,6 +276,7 @@ async def agent_query_stream(
                 "todos": result.todos,
                 "controversies": result.controversies,
                 "error": result.error,
+                "failure": result.failure,
                 "plan": result.plan,
                 "budget_ledger": result.budget_ledger,
                 "context_manifest": result.context_manifest,

@@ -44,8 +44,15 @@ class EnhancedMultiRetrievalFusion:
         bm25_results: List[Dict[str, Any]],
         dense_results: List[Dict[str, Any]],
     ) -> List[Dict[str, Any]]:
-        return weighted_fusion(bm25_results, dense_results,
-                               RetrievalPolicy(self.bm25_weight, self.vector_weight))
+        ranked = weighted_fusion(
+            bm25_results, dense_results, RetrievalPolicy(self.bm25_weight, self.vector_weight),
+        )
+        distinct = {}
+        for candidate in ranked:
+            text = " ".join(candidate["chunk_text"].split()).casefold()
+            if text and candidate["score"] > 0:
+                distinct.setdefault(text, candidate)
+        return list(distinct.values())
 
     async def retrieve(
         self,
