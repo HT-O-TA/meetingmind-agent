@@ -149,19 +149,32 @@ class EmbeddingService:
         try:
             import httpx
             model = os.environ.get("EMBEDDING_API_MODEL", "text-embedding-v3")
-            resp = httpx.post(
-                f"{api_base}/embeddings",
-                headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
-                json={"model": model, "input": texts},
-                timeout=15.0,
-            )
-            tracing.annotate(**{"meetingmind.embedding_http_status": resp.status_code})
-            resp.raise_for_status()
-            data = resp.json().get("data", [])
-            data.sort(key=lambda item: item.get("index", 0))
-            if len(data) == len(texts):
+            batch_size = max(1, int(os.environ.get("EMBEDDING_API_BATCH_SIZE", "10")))
+            sanitized = [(t or "").strip()[:2000] or " " for t in texts]
+            results: List[List[float]] = []
+            headers = {
+                "Authorization": f"Bearer {api_key}",
+                "Content-Type": "application/json",
+            }
+            with httpx.Client(timeout=15.0) as client:
+                for start in range(0, len(sanitized), batch_size):
+                    batch = sanitized[start:start + batch_size]
+                    resp = client.post(
+                        f"{api_base}/embeddings",
+                        headers=headers,
+                        json={"model": model, "input": batch},
+                    )
+                    tracing.annotate(**{"meetingmind.embedding_http_status": resp.status_code})
+                    resp.raise_for_status()
+                    data = resp.json().get("data", [])
+                    data.sort(key=lambda item: item.get("index", 0))
+                    if len(data) != len(batch):
+                        tracing.annotate(**{"meetingmind.embedding_source": "word_frequency"})
+                        return None
+                    results.extend(item["embedding"] for item in data)
+            if len(results) == len(texts):
                 tracing.annotate(**{"meetingmind.embedding_source": "remote"})
-                return [item["embedding"] for item in data]
+                return results
         except Exception as e:
             app_logger.warning(f"Remote embedding failed, falling back to local word-freq: {e}")
         tracing.annotate(**{"meetingmind.embedding_source": "word_frequency"})
