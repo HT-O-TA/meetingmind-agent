@@ -13,6 +13,7 @@ from typing import Any, Dict, List, Optional
 from app.core.cache_init import get_redis
 from app.core.config import settings
 from app.core.middleware import current_request_id
+from app.core import tracing
 from app.core.rabbitmq import rabbitmq_manager
 
 logger = logging.getLogger(__name__)
@@ -54,6 +55,7 @@ class TaskInfo:
     published_at: Optional[str] = None
     payload: Optional[Dict[str, Any]] = None
     request_id: Optional[str] = None
+    origin_trace: Optional[Dict[str, str]] = None
 
     @property
     def document_id(self) -> Optional[int]:
@@ -152,6 +154,7 @@ class TaskQueueService:
             max_attempts=settings.QUEUE_MAX_RETRIES + 1,
             payload=payload,
             request_id=current_request_id(),
+            origin_trace=tracing.inject({}) or None,
         )
         redis = await self._get_redis()
         await self._save_task(task)
@@ -218,6 +221,7 @@ class TaskQueueService:
         logger.info("Task published task_id=%s request_id=%s type=%s", task_id, task.request_id, task_type.value)
         return await self.get_task_status(task_id) or task
 
+    @tracing.traced("rabbitmq.manual_republish")
     async def republish_task(
         self,
         task_id: str,
@@ -229,6 +233,8 @@ class TaskQueueService:
         原 .dead 队列中的副本保留作审计，消费者按 task_id 状态去重，不会重复执行。
         """
         task = await self.get_task_status(task_id, user_id)
+        if task:
+            tracing.link(task.origin_trace)
         if not task:
             raise LookupError("Task not found")
         if task.status not in REPUBLISHABLE_STATUSES:

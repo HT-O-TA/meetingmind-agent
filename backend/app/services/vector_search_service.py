@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine, async_sess
 from sqlalchemy import select, text, func, and_, or_, false
 from app.models.vector import VectorChunk
 from app.models.document import Document
+from app.core import tracing
 from app.core.config import settings
 from app.core.logger import app_logger
 from app.core.security import AccessContext, require_retrieval_access_context
@@ -770,6 +771,7 @@ class VectorSearchService:
             app_logger.error(f"Error getting document chunks: {e}")
             return []
     
+    @tracing.traced("retrieval.hybrid")
     async def search_with_multi_retrieval(
         self,
         query_text: str,

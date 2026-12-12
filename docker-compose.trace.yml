@@ -1,0 +1,19 @@
+services:
+  backend:
+    environment:
+      TRACE_OTLP_ENDPOINT: http://jaeger:4318/v1/traces
+      TRACE_SAMPLE_RATE: "${TRACE_SAMPLE_RATE:-1.0}"
+      TRACE_BROWSER_ENABLED: "true"
+
+  worker:
+    environment:
+      TRACE_OTLP_ENDPOINT: http://jaeger:4318/v1/traces
+      TRACE_SAMPLE_RATE: "${TRACE_SAMPLE_RATE:-1.0}"
+
+  jaeger:
+    image: jaegertracing/jaeger:2.12.0
+    ports:
+      - "127.0.0.1:16686:16686"
+      - "127.0.0.1:4318:4318"
+    networks:
+      - meetingmind-network

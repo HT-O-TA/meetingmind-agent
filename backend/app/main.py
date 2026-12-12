@@ -8,6 +8,7 @@ from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.core.config import settings
+from app.core.tracing import TraceMiddleware, start_tracing, stop_tracing
 from app.core.logger import app_logger
 from app.core.exceptions import (
     AppException,
@@ -23,6 +24,7 @@ from app.core.rabbitmq import close_rabbitmq
 from app.core.middleware import AccessLogMiddleware, AgentConcurrencyMiddleware
 from app.core.health import build_readiness_report
 from app.api.v1.router import api_router
+from app.api.v1.endpoints.telemetry import router as telemetry_router
 
 
 @asynccontextmanager
@@ -34,12 +36,14 @@ async def lifespan(_app: FastAPI):
     app_logger.info(f"Cache systems initialized: {cache_results}")
     await initialize_checkpoint_store()
     app_logger.info("Agent checkpoint store initialized")
+    start_tracing("meetingmind-api")
     try:
         yield
     finally:
         await close_checkpoint_store()
         await close_rabbitmq()
         await close_redis()
+        stop_tracing()
 
 class MeetingMindAPI(FastAPI):
     def build_middleware_stack(self):
@@ -49,7 +53,7 @@ class MeetingMindAPI(FastAPI):
             allow_credentials=True,
             allow_methods=["*"],
             allow_headers=["*"],
-            expose_headers=["X-Request-ID"],
+            expose_headers=["X-Request-ID", "X-Trace-ID", "X-Trace-Sampled"],
         )
 
 
@@ -64,6 +68,7 @@ app = MeetingMindAPI(
 
 app.add_middleware(AgentConcurrencyMiddleware)
 app.add_middleware(AccessLogMiddleware)
+app.add_middleware(TraceMiddleware)
 
 if settings.METRICS_ENABLED:
     from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
@@ -111,3 +116,5 @@ async def health():
 
 
 app.include_router(api_router, prefix="/api/v1")
+if settings.TRACE_BROWSER_ENABLED:
+    app.include_router(telemetry_router, prefix="/api/v1/telemetry")

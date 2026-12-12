@@ -22,7 +22,7 @@ flowchart LR
 python scripts/demo_five_minute.py --base-url http://127.0.0.1:8000
 ```
 
-- 最新本机回归通过 358 项后端测试与 9 项前端测试，前端生产构建通过。各版本记录见[项目解析](docs/meetingmind项目解析.md)。
+- 最新本机回归通过 361 项后端测试与 10 项前端测试，前端生产构建通过。各版本记录见[项目解析](docs/meetingmind项目解析.md)。
 
 | 核心结果 | 证据 |
 |---|---|
@@ -182,6 +182,6 @@ KV cache 只有 12,800 token（约 6 路 2k 请求），并发 16→32 时吞吐
 
 ## 当前边界
 
-已完成本地工程演示，尚未完成真实 Jira 项目写入、多节点容量或生产高可用验收；全库检索为离线复现同一融合策略，未走服务 API。节点 Trace 为有界进程内记录；ASR 仍需多人会议标注集评测。
+已完成本地工程演示，尚未完成真实 Jira 项目写入、多节点容量或生产高可用验收；全库检索为离线复现同一融合策略，未走服务 API。开发节点 Trace 为有界进程内记录，另有本机验收的 OpenTelemetry 与 Jaeger 分布式追踪；ASR 仍需多人会议标注集评测。
 
 查看 [文档索引](docs/README.md)、[MeetingMind 项目解析](docs/meetingmind项目解析.md) 或 [本机验收报告](backend/evaluation/reports/local-acceptance)。

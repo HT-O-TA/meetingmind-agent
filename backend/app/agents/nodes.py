@@ -23,6 +23,7 @@ from app.agents.tools import ToolExecutor, ToolExecutionResult, ToolManager
 from app.agents.tools.policy import ToolPolicy
 from app.agents.human_in_the_loop import get_hitl_service, ConfirmationType
 from app.agents.trace_integration import AgentTraceContext
+from app.core import tracing
 from app.services.llm_service import LLMService
 from app.services.risk_rule_service import get_risk_rule_service
 from app.services.semantic_risk_service import get_semantic_risk_service
@@ -1866,6 +1867,7 @@ class AgentNodes:
             return self._sanitize_state(state)
 
         details = state.get("pending_action") or {}
+        details["origin_trace"] = tracing.inject({})
         details["user_id"] = (state.get("access_scope") or {}).get("user_id")
         resume_state = self._build_resume_state(state)
         app_logger.info(f"[CONFIRMATION] 请求确认 - details={details}, event_callback={state.get('event_callback')}")
@@ -2571,6 +2573,7 @@ class AgentNodes:
 
             return self._sanitize_state(state)
 
+    @tracing.traced("agent.tool_calls")
     async def _execute_tool_calls(self, state: AgentState, tool_calls: List[Dict[str, Any]]) -> bool:
         """执行工具调用 - 逐个工具确认"""
         self._add_thought(state, "execute_agent", "execute", f"开始执行 {len(tool_calls)} 个工具调用", action="工具调用")
@@ -2981,6 +2984,7 @@ class AgentNodes:
         details = {
             "request_id": str(uuid.uuid4()),
             "source": "tool",
+            "origin_trace": tracing.inject({}),
             "question": state.get("question", ""),
             "tool_name": tool_name,
             "risk_level": tool_risk.value,

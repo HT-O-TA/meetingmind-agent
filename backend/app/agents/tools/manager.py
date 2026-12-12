@@ -1,5 +1,6 @@
 """工具管理器 - 管理工具注册和执行"""
 from typing import Optional, Dict, Any
+from app.core import tracing
 from app.agents.tools.executor import ToolExecutor
 from app.agents.tools.registry import get_tool_registry
 from app.agents.tools.selector import ToolSelector
@@ -45,6 +46,7 @@ class ToolManager:
         """获取工具元数据"""
         return self.registry.get(tool_id)
 
+    @tracing.traced("tool.execute")
     async def execute_tool(
         self,
         tool_name: str,

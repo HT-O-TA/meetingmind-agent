@@ -105,6 +105,22 @@ Compose中的Redis、RabbitMQ、Backend、Worker和Frontend统一使用Docker `l
 
 本机告警脚本可从追加写入的访问日志和真实 RabbitMQ 采样中检测错误率、延迟、积压和新增死信，前台以 JSON 输出。常驻服务、集中式监控、外部通知和 Worker 心跳仍待接入。
 
+API 到 Worker 可以通过请求 ID 和任务 ID 对照日志。开启分布式追踪后，响应还会给出 `X-Trace-ID`，可直接拿到 Jaeger 查询。Agent 开发 Trace 仍按进程保存。
+
+## 本机查看分布式 Trace
+
+在仓库根目录运行以下命令可单独启动 Jaeger，查看页面是 `http://127.0.0.1:16686`。
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.trace.yml up -d jaeger
+```
+
+用 Conda 跑后端和 Worker 时，两边都设 `TRACE_OTLP_ENDPOINT=http://127.0.0.1:4318/v1/traces`。需要浏览器 Span 时，在 API 进程设置 `TRACE_BROWSER_ENABLED=true`，前端用同源 API。本机 Vite 可设置 `VITE_API_BASE_URL=/api/v1`，走已有代理。用容器运行前后端与 Worker 时，叠加 `docker-compose.trace.yml` 并启用 `container-app` 配置即可。验收时用 `TRACE_SAMPLE_RATE=1`，API 和 Worker 采用相同采样比例。
+
+在浏览器的网络面板复制业务响应的 `X-Trace-ID`，再在 Jaeger 查看。已经登录的浏览器只上报采样到的同源请求。SSE 记录首事件与结束状态。浏览器在收到响应头前关掉时，该浏览器 Span 可能缺失。
+
+默认不开启导出。采集字段只包括状态、耗时、固定阶段名和必要的关联 ID。Jaeger 本机配置使用临时存储，重启后历史记录会丢失。
+
 ## RAG 和 Agent 的区别
 
 - RAG 接口适合“基于资料直接问一个问题”，返回回答、检索片段和引用。

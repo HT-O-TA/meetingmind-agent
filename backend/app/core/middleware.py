@@ -8,6 +8,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import Response
 from starlette.responses import JSONResponse
+from app.core.tracing import current_trace_id
 from app.core.config import settings
 from loguru import logger
 import time
@@ -85,6 +86,8 @@ class AccessLogMiddleware(BaseHTTPMiddleware):
         request_token = _request_id_var.set(request_id)
         correlation_token = _correlation_id_var.set(correlation_id)
         log_context = f"request_id={request_id}"
+        if trace_id := current_trace_id():
+            log_context += f" trace_id={trace_id}"
         if correlation_id:
             log_context += f" correlation_id={correlation_id}"
         try:

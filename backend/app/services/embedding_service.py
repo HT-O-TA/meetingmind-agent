@@ -4,6 +4,7 @@ import os
 import json
 import numpy as np
 import jieba
+from app.core import tracing
 from app.core.config import settings
 from app.core.logger import app_logger
 
@@ -154,13 +155,16 @@ class EmbeddingService:
                 json={"model": model, "input": texts},
                 timeout=15.0,
             )
+            tracing.annotate(**{"meetingmind.embedding_http_status": resp.status_code})
             resp.raise_for_status()
             data = resp.json().get("data", [])
             data.sort(key=lambda item: item.get("index", 0))
             if len(data) == len(texts):
+                tracing.annotate(**{"meetingmind.embedding_source": "remote"})
                 return [item["embedding"] for item in data]
         except Exception as e:
             app_logger.warning(f"Remote embedding failed, falling back to local word-freq: {e}")
+        tracing.annotate(**{"meetingmind.embedding_source": "word_frequency"})
         return None
 
     def encode_text(self, text: str) -> List[float]:
@@ -215,6 +219,7 @@ class EmbeddingService:
             app_logger.error(f"Failed to encode batch texts: {e}")
             return [self._fallback_encode(text) for text in texts]
 
+    @tracing.traced("embedding.index")
     async def embed_chunk(self, chunk_id: int) -> None:
         """为数据库中的单个文档块重新生成向量。
 

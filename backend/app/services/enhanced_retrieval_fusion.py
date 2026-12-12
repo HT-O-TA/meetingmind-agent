@@ -7,6 +7,7 @@ import os
 
 from app.evaluation.retrieval_policy import RetrievalPolicy, load_policy, weighted_fusion
 
+from app.core import tracing
 from app.core.config import settings
 from app.core.logger import app_logger
 from app.core.security import AccessContext
@@ -70,6 +71,7 @@ class EnhancedMultiRetrievalFusion:
         )
         return results
 
+    @tracing.traced("retrieval.rerank")
     async def rerank_candidates(
         self,
         query: str,

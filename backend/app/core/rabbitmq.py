@@ -13,6 +13,7 @@ import aio_pika
 from aio_pika import DeliveryMode, ExchangeType, IncomingMessage, Message
 from aio_pika.abc import AbstractChannel, AbstractRobustConnection
 
+from app.core import tracing
 from app.core.config import settings
 from app.core.middleware import bind_task_request_id
 
@@ -219,7 +220,7 @@ class RabbitMQManager:
             body=json.dumps(message_body, ensure_ascii=False, default=str).encode("utf-8"),
             delivery_mode=DeliveryMode.PERSISTENT,
             priority=priority,
-            headers=headers or {},
+            headers=tracing.inject(dict(headers or {})),
             content_type="application/json",
             content_encoding="utf-8",
             message_id=task_id,
@@ -242,6 +243,7 @@ class RabbitMQManager:
             timeout=settings.RABBITMQ_PUBLISH_TIMEOUT_SECONDS,
         )
 
+    @tracing.traced("rabbitmq.publish")
     async def publish_message(
         self,
         queue_name: str,
@@ -264,6 +266,7 @@ class RabbitMQManager:
         logger.debug("Message confirmed by RabbitMQ queue=%s task_id=%s", queue_name, message_body.get("task_id"))
         return queue_name
 
+    @tracing.traced("rabbitmq.retry")
     async def _publish_retry(
         self,
         queue_name: str,
@@ -278,6 +281,7 @@ class RabbitMQManager:
             self.retry_queue_name(queue_name),
         )
 
+    @tracing.traced("rabbitmq.dead_letter")
     async def _publish_dead(
         self,
         queue_name: str,
@@ -319,6 +323,14 @@ class RabbitMQManager:
         callback: MessageCallback,
         failure_callback: Optional[FailureCallback],
     ) -> None:
+        headers = message.headers or {}
+        carrier = {key: value for key, value in headers.items()
+                   if key == "traceparent" and isinstance(value, str)}
+        with tracing.span("rabbitmq.consume", carrier=carrier, kind=tracing.trace.SpanKind.CONSUMER,
+                          attributes={"messaging.system": "rabbitmq", "messaging.destination.name": queue_name}):
+            await self._handle_delivery(queue_name, message, callback, failure_callback)
+
+    async def _handle_delivery(self, queue_name, message, callback, failure_callback):
         try:
             body = json.loads(message.body.decode("utf-8"))
             if not isinstance(body, dict) or not body.get("task_id"):
@@ -329,12 +341,16 @@ class RabbitMQManager:
             return
 
         retry_count = int((message.headers or {}).get("x-retry-count", 0))
+        tracing.annotate(**{"meetingmind.task_id": body["task_id"], "meetingmind.attempt": retry_count + 1})
+        if body.get("request_id"):
+            tracing.annotate(**{"meetingmind.request_id": body["request_id"]})
         try:
             with bind_task_request_id(body.get("request_id")) as request_id:
-                logger.info("Task received queue=%s task_id=%s request_id=%s attempt=%s",
-                            queue_name, body.get("task_id"), request_id, retry_count + 1)
+                logger.info("Task received queue=%s task_id=%s request_id=%s attempt=%s trace_id=%s",
+                            queue_name, body.get("task_id"), request_id, retry_count + 1, tracing.current_trace_id())
                 await asyncio.wait_for(callback(body), timeout=self.task_timeout_seconds)
         except TaskClaimDeferred:
+            tracing.annotate(**{"meetingmind.delivery": "deferred"})
             try:
                 await self._publish_retry(queue_name, body, dict(message.headers or {}))
             except Exception:
@@ -344,6 +360,8 @@ class RabbitMQManager:
             logger.info("Task deferred while claim is active queue=%s task_id=%s", queue_name, body["task_id"])
             return
         except Exception as exc:
+            tracing.annotate(**{"error.type": type(exc).__name__})
+            tracing.trace.get_current_span().set_status(tracing.trace.StatusCode.ERROR)
             error = f"{exc.__class__.__name__}: {exc}"
             if retry_count < self.task_max_retries:
                 next_retry = retry_count + 1

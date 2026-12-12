@@ -10,6 +10,7 @@ from pydantic import ValidationError
 from app.services.vector_search_service import VectorSearchService
 from app.services.llm_service import LLMService
 from app.services.enhanced_retrieval_fusion import get_enhanced_retrieval_fusion
+from app.core import tracing
 from app.core.logger import app_logger
 from app.core.config import settings
 from app.schemas.rag import Citation, CitationAnchor, ModelRAGAnswer, RAGResult
@@ -129,6 +130,7 @@ class RAGService:
                     if result is not None:
                         if index:
                             actions.append("used_fallback_model")
+                        tracing.annotate(**{"meetingmind.generation_path": "fallback" if index else "primary"})
                         return result
                     reasons.append("invalid_answer_citations")
                 except ValidationError:
@@ -143,6 +145,7 @@ class RAGService:
                 except Exception as error:
                     app_logger.warning("RAG generation failed: {}", type(error).__name__)
                     reasons.append("llm_generation_failed")
+        tracing.annotate(**{"meetingmind.generation_path": "retrieval_excerpts"})
         return None
 
     @staticmethod
@@ -172,6 +175,7 @@ class RAGService:
             citations.append(citation.model_dump())
         return citations
 
+    @tracing.traced("rag.ask")
     async def ask(
         self,
         question: str,

@@ -8,6 +8,8 @@ from collections import deque
 from dataclasses import asdict, dataclass
 from typing import Any, Deque, Dict, List, Optional
 
+from app.core import tracing
+
 
 @dataclass
 class TraceSpan:
@@ -115,12 +117,15 @@ class AgentTraceContext:
         self.span_id: Optional[str] = None
 
     def _enter(self) -> "AgentTraceContext":
+        self._distributed = tracing.span(f"agent.{self.operation_name}")
+        self._distributed.__enter__()
         self.span_id = get_trace_store().start(self.operation_name, self.component_type)
         return self
 
     def _exit(self, error: Optional[BaseException]) -> bool:
         if self.span_id:
             get_trace_store().finish(self.span_id, str(error) if error else None)
+        self._distributed.__exit__(type(error) if error else None, error, error.__traceback__ if error else None)
         return False
 
     async def __aenter__(self) -> "AgentTraceContext":

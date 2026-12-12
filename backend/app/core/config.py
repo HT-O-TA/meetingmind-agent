@@ -5,6 +5,10 @@ import json
 
 
 class Settings(BaseSettings):
+    TRACE_OTLP_ENDPOINT: str = ""
+    TRACE_SAMPLE_RATE: float = Field(default=0.1, ge=0, le=1)
+    TRACE_BROWSER_ENABLED: bool = False
+
     model_config = SettingsConfigDict(
         env_file=".env",
         case_sensitive=True,

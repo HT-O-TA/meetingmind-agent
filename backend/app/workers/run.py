@@ -6,6 +6,7 @@ from app.core.logger import app_logger
 from app.core.cache_init import close_redis, init_redis
 from app.core.rabbitmq import rabbitmq_manager
 from app.core.config import settings
+from app.core.tracing import start_tracing, stop_tracing
 from app.workers.document_worker import start_workers
 
 
@@ -29,6 +30,7 @@ async def main() -> None:
     outbox_task = None
     try:
         await initialize_worker_dependencies()
+        start_tracing("meetingmind-worker")
         handles = await start_workers()
         if settings.MEMORY_INDEX_WORKER_ENABLED:
             from app.workers.memory_index_worker import publish_outbox_loop
@@ -41,6 +43,7 @@ async def main() -> None:
             await asyncio.gather(outbox_task, return_exceptions=True)
         await rabbitmq_manager.close()
         await close_redis()
+        stop_tracing()
         app_logger.info("Worker process stopped")
 
 

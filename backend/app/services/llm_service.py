@@ -6,6 +6,7 @@ import uuid
 from typing import Any, Dict, List, Mapping, Optional
 from openai import AsyncOpenAI, RateLimitError
 from httpx import Timeout
+from app.core import tracing
 from app.core.config import settings
 from app.core.logger import app_logger
 from app.services.context_assembler import ContextAssembler
@@ -100,6 +101,7 @@ class LLMService:
         response: Any,
     ) -> None:
         actual_input, actual_output = self._usage_tokens(response)
+        tracing.annotate(**{"gen_ai.usage.input_tokens": actual_input, "gen_ai.usage.output_tokens": actual_output})
         self.last_budget_decision = ledger.complete(
             decision_id,
             actual_input_tokens=actual_input,
@@ -120,6 +122,7 @@ class LLMService:
         if self.client is not None:
             await self.client.close()
 
+    @tracing.traced("llm.chat")
     async def chat(
         self,
         messages: List[Dict],
@@ -145,6 +148,7 @@ class LLMService:
             LLM 生成的文本
         """
         selected_model = model or settings.LLM_MODEL
+        tracing.annotate(**{"gen_ai.request.model": selected_model[:100]})
         selected_max_tokens = max_tokens if max_tokens is not None else settings.LLM_MAX_TOKENS
         ledger = get_active_token_budget_ledger() or TokenBudgetLedger.from_settings(
             f"standalone_{uuid.uuid4().hex}"

@@ -22,6 +22,7 @@ from app.services.vector_search_service import VectorSearchService
 from app.services.input_preprocessor import InputContractError, InputPreprocessor
 from app.services.memory_repository import MemoryRepository
 from app.core.logger import app_logger
+from app.core import tracing
 
 
 class AgentService:
@@ -193,6 +194,7 @@ class AgentService:
             event_callback=event_callback,
         )
 
+    @tracing.traced("agent.run")
     async def process_query_with_context(
         self,
         question: str,
@@ -211,6 +213,7 @@ class AgentService:
         trace_store = get_trace_store()
         span_id = trace_store.start("agent_query", "agent")
         agent_run_id = str(uuid.uuid4())
+        tracing.annotate(**{"meetingmind.agent_run_id": agent_run_id})
         budget_ledger = TokenBudgetLedger.from_settings(agent_run_id)
 
         memory = self._get_session_memory(context.thread_id)
@@ -415,6 +418,8 @@ class AgentService:
                 budget_ledger=budget_ledger.snapshot(),
             )
         except Exception as e:
+            tracing.annotate(**{"error.type": type(e).__name__})
+            tracing.trace.get_current_span().set_status(tracing.trace.StatusCode.ERROR)
             app_logger.error(f"Agent 执行失败: {e}")
             trace_store.finish(span_id, str(e))
             return AgentResult(
@@ -480,6 +485,7 @@ class AgentService:
         request = await self.hitl_service.get_request_status(request_id, user_id)
         if not request:
             return {"success": False, "mode": "not_found", "message": f"确认请求 {request_id} 不存在"}
+        tracing.link((request.get("details") or {}).get("origin_trace"))
         request_status = request.get("status")
         run_status = request.get("run_status", "pending")
         if request_status not in {"pending", "approved"} or (
