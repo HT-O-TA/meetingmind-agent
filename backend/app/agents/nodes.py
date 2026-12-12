@@ -1351,7 +1351,16 @@ class AgentNodes:
                 history_chunks = []
                 proof = state.get("history_evidence") or {}
                 prior_turns = state.get("raw_context") or []
-                if proof and prior_turns and re.search(r"刚才|上一轮|前面|第[一二三四五六七八九十0-9]+项|你提到", question):
+                is_followup = bool(
+                    prior_turns
+                    and (
+                        re.search(r"刚才|上一轮|前面|第[一二三四五六七八九十0-9]+项|你提到|原文|具体|展开|这个|这项|那个", question)
+                        or len(question.strip()) <= 20
+                    )
+                )
+                if is_followup:
+                    lookup = f"{question}\n上轮会话线索：{prior_turns[0][:500]}"
+                if is_followup and proof:
                     from app.core.security import AccessContext
                     previous = await vector_search_service._fetch_chunks_from_pg(
                         [int(key) for key in proof], document_ids=document_ids, meeting_id=meeting_id,
@@ -1361,8 +1370,6 @@ class AgentNodes:
                         body = item["chunk_text"]
                         if hashlib.sha256(body.encode("utf-8")).hexdigest() == proof.get(str(item["id"])):
                             history_chunks.append({**item, "chunk_id": item["id"]})
-                    if history_chunks:
-                        lookup = f"{question}\n上轮会话线索：{prior_turns[0][:500]}"
                     history_chunks = self._raw_results_to_search_results(history_chunks)
                 chunks = await self._retrieve_context(
                     question=lookup,
