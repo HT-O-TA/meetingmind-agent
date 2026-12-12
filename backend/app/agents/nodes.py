@@ -79,6 +79,7 @@ class AgentNodes:
         self.tool_manager = tool_manager or ToolManager(llm_service)
         self.max_retries = max_retries
         self.hitl_service = get_hitl_service()
+        self.recovery_saver = None
         self.tool_policy = ToolPolicy()
         self.output_validation_stats = {
             "attempts": 0,
@@ -1882,6 +1883,7 @@ class AgentNodes:
             message=f"请求包含高风险操作：{details.get('reason', '')}\n\n用户请求：{state.get('question', '')}",
             details=details,
             resume_state=resume_state,
+            **({"recovery_saver": self.recovery_saver} if self.recovery_saver is not None else {}),
             event_callback=state.get("event_callback"),
         )
         state["confirmation_status"] = "pending"
@@ -3025,6 +3027,7 @@ class AgentNodes:
             resume_state=resume_state,
             event_callback=state.get("event_callback"),
             thread_id=state.get("thread_id"),
+            **({"recovery_saver": self.recovery_saver} if self.recovery_saver is not None else {}),
         )
         # The Redis snapshot is first written before request_confirmation knows
         # its definitive ID; refresh it so both recovery sources bind exactly

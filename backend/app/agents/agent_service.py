@@ -4,7 +4,7 @@ from typing import Optional, List, Dict, Any
 import uuid
 from app.agents.state import AgentState, AgentResult, ChunkMetadata, TaskType, RiskLevel, Plan, ReflectionResult
 from app.agents.graph import create_agent_graph
-from app.agents.checkpoint import get_default_checkpoint_saver
+from app.agents.checkpoint import get_default_checkpoint_saver, pending_checkpoint_namespace
 from app.agents.nodes import AgentNodes
 from app.agents.memory import MemoryManager, SessionMemoryStore
 from app.agents.shared_history import SharedConversationHistory
@@ -55,7 +55,7 @@ class AgentService:
         self.graph = create_agent_graph(
             llm_service,
             self.tool_manager,
-            checkpointer=self.checkpointer,
+            recovery_saver=self.checkpointer,
         )
         app_logger.info("Agent 主线: route -> safety -> retrieve/business or policy/HITL/tool -> validate")
         self.app = self.graph
@@ -502,7 +502,7 @@ class AgentService:
         if response != "approved":
             success = await self.hitl_service.respond_to_request(request_id, response, user_id)
             if success:
-                await self._acleanup_checkpoint(request.get("details") or {})
+                await self._acleanup_checkpoint({**(request.get("details") or {}), "pending_action": {"confirmation_request_id": request_id}})
             return {
                 "success": success,
                 "mode": "rejected",
@@ -594,6 +594,8 @@ class AgentService:
         claim_token = claimed.get("claim_token")
 
         nodes = AgentNodes(self.llm_service, self.tool_manager)
+        if self.checkpointer is not None:
+            nodes.recovery_saver = self.checkpointer
         resumed_state = snapshot.copy()
         resumed_state["confirmation_status"] = "approved"
         resumed_state["requires_confirmation"] = False
@@ -659,7 +661,7 @@ class AgentService:
                 "message": "执行已完成，但确认状态提交失败；保留 checkpoint 供恢复",
                 "budget_ledger": budget_ledger.snapshot(),
             }
-        await self._acleanup_checkpoint(snapshot)
+        await self._acleanup_checkpoint({**snapshot, "pending_action": {"confirmation_request_id": request_id}})
         return {
             "success": not bool(resumed_state.get("planning_blocked")),
             "mode": snapshot_source,
@@ -668,34 +670,28 @@ class AgentService:
             "budget_ledger": budget_ledger.snapshot(),
         }
 
-    def _load_checkpoint_resume_state(
-        self, request: Dict[str, Any], user_id: Optional[int]
-    ) -> Optional[Dict[str, Any]]:
-        """Load a pending run from the graph checkpoint when the HITL cache is gone."""
-        saver = self.checkpointer
+    @staticmethod
+    def _recovery_configs(request: Dict[str, Any], user_id: Optional[int]):
         details = request.get("details") or {}
-        thread_id = details.get("thread_id")
-        run_id = details.get("agent_run_id")
-        if saver is None or not thread_id or not run_id or not hasattr(saver, "get_tuple"):
-            return None
-        try:
-            config = {
-                "configurable": {
-                    "thread_id": thread_id,
-                    "checkpoint_ns": run_id,
-                    "user_id": user_id,
-                }
-            }
-            if not hasattr(saver, "get_tuple"):
-                return None
-            checkpoint = saver.get_tuple(config)
-        except PermissionError:
-            return None
-        if not checkpoint:
+        thread_id, run_id = details.get("thread_id"), details.get("agent_run_id")
+        if not thread_id or not run_id:
+            return
+        request_id = request.get("request_id")
+        namespaces = [pending_checkpoint_namespace(run_id, request_id)] if request_id else []
+        for namespace in (*namespaces, run_id, ""):
+            yield {"configurable": {"thread_id": thread_id, "checkpoint_ns": namespace, "user_id": user_id}}
+
+    @staticmethod
+    def _restore_pending(checkpoint, request, namespace):
+        if checkpoint is None:
             return None
         state = dict(checkpoint.checkpoint.get("channel_values") or {})
         pending = state.get("pending_action") or {}
         if pending.get("source") != "tool":
+            return None
+        if not namespace and state.get("agent_run_id") != (request.get("details") or {}).get("agent_run_id"):
+            return None
+        if request.get("request_id") and pending.get("confirmation_request_id") != request["request_id"]:
             return None
         state["approved_tool_call"] = {
             "tool_name": pending.get("tool_name"),
@@ -706,54 +702,59 @@ class AgentService:
         state["requires_confirmation"] = True
         return state
 
-    async def _load_checkpoint_resume_state_async(
-        self, request: Dict[str, Any], user_id: Optional[int]
-    ) -> Optional[Dict[str, Any]]:
+    def _load_checkpoint_resume_state(self, request: Dict[str, Any], user_id: Optional[int]):
         saver = self.checkpointer
-        if saver is not None and hasattr(saver, "aget_tuple") and getattr(saver, "ASYNC_ONLY", False):
-            details = request.get("details") or {}
-            thread_id, run_id = details.get("thread_id"), details.get("agent_run_id")
-            if not thread_id or not run_id:
-                return None
-            try:
-                checkpoint = await saver.aget_tuple({"configurable": {"thread_id": thread_id, "checkpoint_ns": run_id, "user_id": user_id}})
-            except PermissionError:
-                return None
-            if not checkpoint:
-                return None
-            state = dict(checkpoint.checkpoint.get("channel_values") or {})
-            pending = state.get("pending_action") or {}
-            if pending.get("source") != "tool":
-                return None
-            state["approved_tool_call"] = {"tool_name": pending.get("tool_name"), "idempotency_key": pending.get("idempotency_key")}
-            state["resume_from_tool_index"] = pending.get("tool_call_index")
-            state["confirmation_status"] = "pending"
-            state["requires_confirmation"] = True
-            return state
-        return self._load_checkpoint_resume_state(request, user_id)
+        if saver is None or not hasattr(saver, "get_tuple"):
+            return None
+        try:
+            for config in self._recovery_configs(request, user_id):
+                state = self._restore_pending(saver.get_tuple(config), request, config["configurable"]["checkpoint_ns"])
+                if state is not None:
+                    return state
+        except PermissionError:
+            return None
+        return None
+
+    async def _load_checkpoint_resume_state_async(self, request: Dict[str, Any], user_id: Optional[int]):
+        saver = self.checkpointer
+        if saver is None or not getattr(saver, "ASYNC_ONLY", False):
+            return self._load_checkpoint_resume_state(request, user_id)
+        try:
+            for config in self._recovery_configs(request, user_id):
+                checkpoint = await saver.aget_tuple(config)
+                state = self._restore_pending(checkpoint, request, config["configurable"]["checkpoint_ns"])
+                if state is not None:
+                    return state
+        except PermissionError:
+            return None
+        return None
+
+    @staticmethod
+    def _cleanup_key(state):
+        thread_id, run_id = state.get("thread_id"), state.get("agent_run_id")
+        if not thread_id or not run_id:
+            return None
+        request_id = (state.get("pending_action") or {}).get("confirmation_request_id")
+        namespace = pending_checkpoint_namespace(run_id, request_id) if request_id else run_id
+        return str(thread_id), str(namespace)
 
     def _cleanup_checkpoint(self, state: Dict[str, Any]) -> None:
         saver = self.checkpointer
-        if saver is None or not hasattr(saver, "delete_namespace"):
-            return
-        thread_id = state.get("thread_id")
-        run_id = state.get("agent_run_id")
-        if thread_id and run_id:
-            if hasattr(saver, "delete_namespace"):
-                try:
-                    saver.delete_namespace(str(thread_id), str(run_id), user_id=state.get("user_id"))
-                except TypeError:
-                    saver.delete_namespace(str(thread_id), str(run_id))
+        key = self._cleanup_key(state)
+        if key and saver is not None and hasattr(saver, "delete_namespace"):
+            try:
+                saver.delete_namespace(*key, user_id=state.get("user_id"))
+            except TypeError:
+                saver.delete_namespace(*key)
 
     async def _acleanup_checkpoint(self, state: Dict[str, Any]) -> None:
         saver = self.checkpointer
         if saver is None or not hasattr(saver, "adelete_namespace"):
             self._cleanup_checkpoint(state)
             return
-        thread_id = state.get("thread_id")
-        run_id = state.get("agent_run_id")
-        if thread_id and run_id:
-            await saver.adelete_namespace(str(thread_id), str(run_id), user_id=state.get("user_id"))
+        key = self._cleanup_key(state)
+        if key:
+            await saver.adelete_namespace(*key, user_id=state.get("user_id"))
 
     def _state_to_result_payload(self, state: AgentState) -> Dict[str, Any]:
         task_type = state.get("task_type") or TaskType.QA

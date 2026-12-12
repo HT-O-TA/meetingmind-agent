@@ -16,9 +16,13 @@ def create_agent_graph(
     llm_service: LLMService,
     tool_manager: ToolManager,
     checkpointer: Optional[Any] = None,
+    *,
+    recovery_saver: Optional[Any] = None,
 ) -> Any:
     """创建并编译唯一 Agent 图；不再保留未验证的可选图分支。"""
     nodes = AgentNodes(llm_service, tool_manager)
+    if recovery_saver is not None:
+        nodes.recovery_saver = recovery_saver
     graph = StateGraph(AgentState)
 
     def budgeted_node(

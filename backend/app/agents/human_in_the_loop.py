@@ -5,6 +5,7 @@ import time
 from typing import Dict, List, Optional, Any, Callable, TypedDict
 from enum import Enum
 from datetime import datetime
+from app.agents.checkpoint import pending_checkpoint_namespace, save_pending_checkpoint
 from app.core.logger import app_logger
 from app.core.cache_init import get_redis
 from app.core.config import settings
@@ -76,6 +77,7 @@ class HumanInTheLoopService:
         timeout_seconds: Optional[int] = None,
         event_callback: Optional[Callable] = None,
         thread_id: Optional[str] = None,
+        recovery_saver: Optional[Any] = None,
     ) -> str:
         """
         请求用户确认（异步模式）
@@ -105,6 +107,21 @@ class HumanInTheLoopService:
             "last_error": None,
         }
         
+        if resume_state and recovery_saver is not None:
+            owner = (details or {}).get("user_id")
+            run_id = resume_state.get("agent_run_id")
+            recovery_thread = thread_id or resume_state.get("thread_id")
+            if not run_id or not recovery_thread:
+                raise ValueError("Confirmation recovery requires a run and thread ID")
+            pending = {**(resume_state.get("pending_action") or {}),
+                       "confirmation_request_id": request_id}
+            resume_state = {**resume_state, "pending_action": pending}
+            await save_pending_checkpoint(recovery_saver, {"configurable": {
+                "thread_id": recovery_thread,
+                "checkpoint_ns": pending_checkpoint_namespace(run_id, request_id),
+                "user_id": owner,
+            }}, resume_state)
+
         if resume_state:
             checkpoint_key = f"hitl:checkpoint:{request_id}"
             request["checkpoint_key"] = checkpoint_key

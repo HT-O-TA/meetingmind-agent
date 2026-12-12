@@ -30,6 +30,7 @@ from langgraph.checkpoint.base import (
     Checkpoint,
     CheckpointMetadata,
     CheckpointTuple,
+    empty_checkpoint,
     get_checkpoint_id,
     get_checkpoint_metadata,
 )
@@ -186,6 +187,28 @@ def checkpoint_state_scope(channel_values: Dict[str, Any]) -> Dict[str, Any]:
     return scoped
 
 
+async def save_pending_checkpoint(saver, config, state: Dict[str, Any]) -> None:
+    """Save one scoped recovery point, outside LangGraph's per-node writes."""
+    scoped = checkpoint_state_scope(state)
+    if isinstance(scoped.get("citations"), list):
+        identifiers = {"citation_id", "source_id", "source_type", "chunk_id",
+                       "document_id", "meeting_id", "chunk_index", "anchor"}
+        scoped["citations"] = [
+            {key: value for key, value in citation.items() if key in identifiers}
+            for citation in scoped["citations"] if isinstance(citation, dict)
+        ]
+    checkpoint = empty_checkpoint()
+    checkpoint["channel_values"] = scoped
+    versions = {key: 1 for key in scoped}
+    checkpoint["channel_versions"] = versions
+    metadata = {"source": "update", "step": 0, "parents": {}}
+    await saver.aput(config, checkpoint, metadata, versions)
+
+
+def pending_checkpoint_namespace(run_id: str, request_id: str) -> str:
+    return f"{run_id}:approval:{request_id}"
+
+
 def migrate_checkpoint_state(channel_values: Dict[str, Any]) -> Dict[str, Any]:
     """Migrate old checkpoint channel values without changing task semantics."""
     state = dict(channel_values or {})
@@ -317,12 +340,12 @@ class PersistentCheckpointSaver(InMemorySaver):
             "blobs": dict(self.blobs),
             "updated_at": self._updated_at,
         }
+        raw = pickle.dumps(payload, protocol=pickle.HIGHEST_PROTOCOL)
+        if len(raw) > self._max_bytes:
+            raise ValueError(
+                f"checkpoint file exceeds AGENT_CHECKPOINT_MAX_BYTES ({len(raw)} > {self._max_bytes})"
+            )
         with temporary.open("wb") as handle:
-            raw = pickle.dumps(payload, protocol=pickle.HIGHEST_PROTOCOL)
-            if len(raw) > self._max_bytes:
-                raise ValueError(
-                    f"checkpoint file exceeds AGENT_CHECKPOINT_MAX_BYTES ({len(raw)} > {self._max_bytes})"
-                )
             handle.write(_checkpoint_cipher().encrypt(raw))
             handle.flush()
             os.fsync(handle.fileno())
@@ -365,10 +388,18 @@ class PersistentCheckpointSaver(InMemorySaver):
             scoped_checkpoint.get("channel_values", {})
         )
         with self._lock:
+            thread_id = config["configurable"]["thread_id"]
+            namespace = config["configurable"].get("checkpoint_ns", "")
+            key = f"{thread_id}::{namespace}"
+            is_new_approval = ":approval:" in namespace and namespace not in self.storage.get(thread_id, {})
             result = super().put(config, scoped_checkpoint, metadata, new_versions)
-            key = f"{config['configurable']['thread_id']}::{config['configurable'].get('checkpoint_ns', '')}"
             self._updated_at[key] = time.time()
-            self._persist()
+            try:
+                self._persist()
+            except Exception:
+                if is_new_approval:
+                    self._discard_namespace(thread_id, namespace)
+                raise
             return result
 
     def put_writes(self, config, writes, task_id, task_path=""):
@@ -394,17 +425,20 @@ class PersistentCheckpointSaver(InMemorySaver):
         if not _system:
             self._check_thread_owner({"configurable": {"thread_id": thread_id, "user_id": user_id}})
         with self._lock:
-            namespaces = self.storage.get(thread_id)
-            if namespaces and checkpoint_ns in namespaces:
-                del namespaces[checkpoint_ns]
-                for key in list(self.writes):
-                    if key[0] == thread_id and key[1] == checkpoint_ns:
-                        del self.writes[key]
-                for key in list(self.blobs):
-                    if key[0] == thread_id and key[1] == checkpoint_ns:
-                        del self.blobs[key]
-            self._updated_at.pop(f"{thread_id}::{checkpoint_ns}", None)
+            self._discard_namespace(thread_id, checkpoint_ns)
             self._persist()
+
+    def _discard_namespace(self, thread_id: str, checkpoint_ns: str) -> None:
+        namespaces = self.storage.get(thread_id)
+        if namespaces is not None:
+            namespaces.pop(checkpoint_ns, None)
+            if not namespaces:
+                self.storage.pop(thread_id, None)
+        for index in (self.writes, self.blobs):
+            for key in list(index):
+                if key[:2] == (thread_id, checkpoint_ns):
+                    del index[key]
+        self._updated_at.pop(f"{thread_id}::{checkpoint_ns}", None)
 
     def cleanup_expired(self, max_age_seconds: Optional[int] = None) -> int:
         """Delete old namespaces and return the number removed."""

@@ -66,6 +66,7 @@ async def test_approved_tool_cannot_resume_after_write_permission_is_revoked(mon
 @pytest.mark.asyncio
 async def test_resume_re_retrieves_evidence_under_current_access_scope(monkeypatch):
     service = AgentService.__new__(AgentService)
+    service.checkpointer = None
     service.llm_service = MagicMock()
     service.tool_manager = MagicMock()
     service.resume_access_scope = None
