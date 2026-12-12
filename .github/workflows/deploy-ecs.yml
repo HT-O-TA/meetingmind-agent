@@ -67,14 +67,28 @@ jobs:
           tar -xzf /tmp/mm_backend_app.tar.gz -C /opt/meetingmind-agent/backend
           rm -f /tmp/mm_backend_app.tar.gz
 
-          docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.ecs.yml \
-            --profile container-app up -d --build backend worker
+          docker cp /opt/meetingmind-agent/backend/app/. meetingmind-backend:/app/app/
+          docker cp /opt/meetingmind-agent/backend/app/. meetingmind-worker:/app/app/
+          docker restart meetingmind-backend meetingmind-worker
 
           rm -rf /tmp/mm_dist && mkdir -p /tmp/mm_dist
           tar -xzf /tmp/mm_dist.tar.gz -C /tmp/mm_dist
           docker exec meetingmind-frontend sh -c 'rm -rf /usr/share/nginx/html/*'
           docker cp /tmp/mm_dist/dist/. meetingmind-frontend:/usr/share/nginx/html/
           rm -rf /tmp/mm_dist /tmp/mm_dist.tar.gz
+
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8000/ready >/dev/null 2>&1; then
+              echo "Backend /ready OK after ${i}s"
+              break
+            fi
+            if [ "$i" -eq 30 ]; then
+              echo "Backend /ready timed out after 30s"
+              docker logs --tail 40 meetingmind-backend
+              exit 1
+            fi
+            sleep 1
+          done
 
           echo "=== Container Status ==="
           docker ps --format 'table {{.Names}}\t{{.Status}}'
