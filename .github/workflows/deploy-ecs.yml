@@ -36,8 +36,10 @@ jobs:
           npm ci --no-audit --no-fund
           npm run build
 
-      - name: Package frontend dist
-        run: tar -czf /tmp/mm_dist.tar.gz -C frontend dist
+      - name: Package frontend dist and backend app
+        run: |
+          tar -czf /tmp/mm_dist.tar.gz -C frontend dist
+          tar -czf /tmp/mm_backend_app.tar.gz -C backend app
 
       - name: Configure SSH key
         env:
@@ -47,22 +49,23 @@ jobs:
           printf '%s\n' "$ECS_SSH_KEY" | tr -d '\r' > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
 
-      - name: Upload frontend bundle to ECS
+      - name: Upload frontend and backend bundles to ECS
         env:
           ECS_HOST: ${{ secrets.ECS_HOST }}
         run: |
           scp -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no \
-            /tmp/mm_dist.tar.gz root@"$ECS_HOST":/tmp/mm_dist.tar.gz
+            /tmp/mm_dist.tar.gz /tmp/mm_backend_app.tar.gz root@"$ECS_HOST":/tmp/
 
-      - name: Pull latest code, rebuild backend/worker, and update frontend on ECS
+      - name: Update backend/worker and frontend on ECS
         env:
           ECS_HOST: ${{ secrets.ECS_HOST }}
         run: |
           ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no root@"$ECS_HOST" bash -s <<'REMOTE'
           set -euo pipefail
           cd /opt/meetingmind-agent
-          git fetch origin main
-          git reset --hard origin/main
+          rm -rf /opt/meetingmind-agent/backend/app
+          tar -xzf /tmp/mm_backend_app.tar.gz -C /opt/meetingmind-agent/backend
+          rm -f /tmp/mm_backend_app.tar.gz
 
           docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.ecs.yml \
             --profile container-app up -d --build backend worker
